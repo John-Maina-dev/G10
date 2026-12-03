@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ voucher.voucher_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Payment Voucher &amp; 3-of-4 Signatory Sign-Off{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ voucher.voucher_number }}</h2>
+                <span class="badge text-bg-{{ voucher.status_badge_class }}">{{ voucher.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                Payee: <strong>{{ voucher.payee_name }}</strong> &bull;
+                Amount: <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ voucher.amount|floatformat:2|intcomma }}</strong> &bull;
+                Approvals: <strong>{{ voucher.approvals_count }} / {{ voucher.required_approvals }}</strong>
+            </div>
+        </div>
+        <a href="{% url 'finance:voucher_list' %}" class="btn btn-outline-secondary btn-sm">All Vouchers</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Voucher Details &amp; Accounting Entry</h3>
+            </div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4 text-muted">Voucher Date</dt>
+                    <dd class="col-sm-8">{{ voucher.voucher_date|date:"d M Y" }}</dd>
+                    <dt class="col-sm-4 text-muted">Debit Account</dt>
+                    <dd class="col-sm-8"><code>{{ voucher.debit_account.code }}</code> {{ voucher.debit_account.name }}</dd>
+                    <dt class="col-sm-4 text-muted">Credit Bank Account</dt>
+                    <dd class="col-sm-8"><code>{{ voucher.bank_account.code }}</code> {{ voucher.bank_account.name }}</dd>
+                    <dt class="col-sm-4 text-muted">Description</dt>
+                    <dd class="col-sm-8">{{ voucher.description|linebreaksbr }}</dd>
+                    <dt class="col-sm-4 text-muted">Initiated By</dt>
+                    <dd class="col-sm-8">{{ voucher.initiated_by.display_name }}</dd>
+                    {% if voucher.journal_entry %}
+                    <dt class="col-sm-4 text-muted">GL Journal Posted</dt>
+                    <dd class="col-sm-8"><code>{{ voucher.journal_entry.entry_number }}</code> ({{ voucher.executed_date|date:"d M Y" }} by {{ voucher.executed_by.display_name }})</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Signatory Approvals ({{ voucher.approvals_count }} / {{ voucher.required_approvals }} Required)</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Signatory</th>
+                            <th>Seat</th>
+                            <th>Decision</th>
+                            <th>Signed At</th>
+                            <th>Comment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ap in voucher.approvals.all %}
+                        <tr>
+                            <td class="fw-semibold">{{ ap.signatory.display_name }}</td>
+                            <td>{{ ap.signatory.get_seat_display }}</td>
+                            <td>
+                                <span class="badge {% if ap.decision == 'APPROVED' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                                    {{ ap.get_decision_display }}
+                                </span>
+                            </td>
+                            <td class="text-nowrap">{{ ap.signed_at|date:"d M Y, H:i" }}</td>
+                            <td>{{ ap.comment|default:"—" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">No signatory approvals recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5 d-flex flex-column gap-3">
+        {% if can_sign_now %}
+        <div class="card g10-card bg-white border-primary border-opacity-50">
+            <div class="card-header bg-primary bg-opacity-10 py-3">
+                <h3 class="h6 fw-bold mb-0 text-primary">Sign as {{ user_signatory.get_seat_display }}</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'finance:voucher_sign' voucher.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Decision</label>
+                        {{ sign_form.decision }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Comment</label>
+                        {{ sign_form.comment }}
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">Record Bank Signatory Approval</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_record_money and voucher.status == 'APPROVED' %}
+        <div class="card g10-card bg-white border-success border-opacity-50">
+            <div class="card-header bg-success bg-opacity-10 py-3">
+                <h3 class="h6 fw-bold mb-0 text-success">Execute Approved Payment (Treasurer Only)</h3>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">3 signatory approvals verified. Executing posts DR {{ voucher.debit_account.code }} / CR {{ voucher.bank_account.code }} to the General Ledger.</p>
+                <form method="post" action="{% url 'finance:voucher_execute' voucher.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Execution Date</label>
+                        {{ execute_form.executed_date }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Bank Clearance Ref</label>
+                        {{ execute_form.payment_reference }}
+                    </div>
+                    <button type="submit" class="btn btn-g10 w-100">Execute Payment &amp; Post to GL</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ case.case_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Expulsion Case &mdash; {{ case.case_number }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-9">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">{{ case.case_number }} &mdash; {{ case.member.full_name }} ({{ case.member.member_number }})</h2>
+                    <small class="text-muted">{{ case.get_grounds_display }}</small>
+                </div>
+                <a href="{% url 'finance:discipline_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Discipline</a>
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-0 gy-2">
+                    <dt class="col-4 text-muted">Status</dt>
+                    <dd class="col-8 mb-0">
+                        <span class="badge {% if case.status == 'ENACTED' %}text-bg-danger{% elif case.status == 'PASSED' %}text-bg-warning text-dark{% elif case.status == 'FAILED' %}text-bg-secondary{% else %}text-bg-info text-dark{% endif %}">
+                            {{ case.get_status_display }}
+                        </span>
+                    </dd>
+                    <dt class="col-4 text-muted">Recommended By</dt>
+                    <dd class="col-8 mb-0">{{ case.recommended_by.display_name }} ({{ case.recommendation_date|date:"d M Y" }})</dd>
+                    <dt class="col-4 text-muted">Summary of Charges</dt>
+                    <dd class="col-8 mb-0">{{ case.summary_of_charges }}</dd>
+
+                    {% if case.total_eligible_members %}
+                    <dt class="col-4 text-muted">General Meeting Vote</dt>
+                    <dd class="col-8 mb-0">
+                        <strong>{{ case.votes_for_expulsion }} / {{ case.total_eligible_members }}</strong> ({{ case.vote_percentage }}%)
+                        &mdash; Required for 2/3: {{ case.required_votes }} &bull;
+                        Against: {{ case.votes_against }} &bull; Abstained: {{ case.votes_abstained }}
+                        <div class="text-muted">{{ case.meeting_reference }} ({{ case.vote_date|date:"d M Y" }})</div>
+                    </dd>
+                    {% endif %}
+
+                    {% if case.status == 'ENACTED' %}
+                    <dt class="col-4 text-muted">Exit Refund Preview</dt>
+                    <dd class="col-8 mb-0 g10-money">
+                        Gross Shares: {{ CURRENCY_SYMBOL }} {{ case.gross_shares_snapshot|floatformat:2|intcomma }} &minus;
+                        {{ case.exit_deduction_pct_snapshot }}% Deduction ({{ CURRENCY_SYMBOL }} {{ case.exit_deduction_amount|floatformat:2|intcomma }}) &minus;
+                        Obligations ({{ CURRENCY_SYMBOL }} {{ case.outstanding_obligations_snapshot|floatformat:2|intcomma }}) =
+                        <strong class="text-success">{{ CURRENCY_SYMBOL }} {{ case.estimated_net_refund|floatformat:2|intcomma }}</strong>
+                    </dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        {% if can_enact_governance and case.status == 'RECOMMENDED' %}
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Record General Meeting 2/3 Vote Tally</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'finance:expulsion_vote' case.pk %}">
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        {% for field in vote_form %}
+                        <div class="{% if field.name == 'vote_notes' %}col-12{% else %}col-12 col-md-6{% endif %}">
+                            <label for="{{ field.id_for_label }}" class="form-label small fw-medium">
+                                {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                            </label>
+                            {{ field }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-end mt-3">
+                        <button type="submit" class="btn btn-g10 btn-sm">Record Official Vote Outcome</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_enact_governance and case.status == 'PASSED' %}
+        <div class="card border-danger bg-white">
+            <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div class="small">
+                    <strong class="text-danger">2/3 Majority Achieved ({{ case.votes_for_expulsion }}/{{ case.total_eligible_members }}):</strong>
+                    Enacting sets {{ case.member.full_name }}'s status to <strong>Expelled</strong> and calculates the
+                    constitutional {{ CONSTITUTION.EXIT_SHARE_DEDUCTION_PCT|floatformat:2 }}% exit share deduction.
+                </div>
+                <form method="post" action="{% url 'finance:expulsion_enact' case.pk %}" class="m-0 flex-shrink-0">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger btn-sm">Enact Expulsion</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

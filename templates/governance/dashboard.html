@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Governance, Exits &amp; Certificates | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Governance, Membership Exits &amp; Certificates{% endblock %}
+
+{% block content %}
+<!-- Header Action Bar -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-shield-check text-success me-2"></i>Governance, Elections, Audits, Exits &amp; Dissolution
+            </h2>
+            <p class="small text-muted mb-0">
+                2-Year Office Bearers &amp; AGM Elections &bull; Handovers &bull; Audit Committees &amp; Reports &bull;
+                Constitution Amendments (2/3 + Registrar) &bull; Exits &amp; Dissolution.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'governance:officers_dashboard' %}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-award me-1"></i>Officers &amp; Handovers
+            </a>
+            <a href="{% url 'governance:election_list' %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-ballot me-1"></i>AGM Elections
+            </a>
+            <a href="{% url 'governance:audit_dashboard' %}" class="btn btn-outline-info text-dark btn-sm">
+                <i class="bi bi-clipboard2-check me-1"></i>Audits
+            </a>
+            <a href="{% url 'governance:amendment_list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-file-earmark-ruled me-1"></i>Amendments
+            </a>
+            {% if can_submit_resignation %}
+            <a href="{% url 'governance:resignation_create' %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-envelope-paper me-1"></i>File Resignation
+            </a>
+            {% endif %}
+            {% if can_enact_governance %}
+            <a href="{% url 'governance:expulsion_create' %}" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-person-x me-1"></i>Record Expulsion (2/3)
+            </a>
+            <a href="{% url 'governance:death_create' %}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-heartbreak me-1"></i>Record Death Exit
+            </a>
+            {% endif %}
+            {% if can_view_all_statements %}
+            <a href="{% url 'governance:refund_calculator' %}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-calculator me-1"></i>Refund Calculator
+            </a>
+            <a href="{% url 'governance:dissolution_calculator' %}" class="btn btn-outline-warning text-dark btn-sm">
+                <i class="bi bi-pie-chart me-1"></i>Dissolution Calculator
+            </a>
+            {% endif %}
+            <a href="{% url 'governance:certificate_list' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-patch-check me-1"></i>Certificates
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Automatic Trigger Scanner & Regular Meeting Roll Call -->
+{% if can_manage_discipline %}
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-calendar-check me-2 text-primary"></i>Regular Meeting Attendance Roll Call (1st Sunday)
+                </h3>
+                <form method="post" action="{% url 'governance:scan_auto_triggers' %}" class="m-0">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-radar me-1"></i>Run Automatic Exit Trigger Scan
+                    </button>
+                </form>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:roll_call_record' %}" class="row g-2 align-items-end mb-3">
+                    {% csrf_token %}
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small mb-1">Member</label>
+                        {{ roll_call_form.member }}
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Meeting Date</label>
+                        {{ roll_call_form.meeting_date }}
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small mb-1">Meeting Reference</label>
+                        {{ roll_call_form.meeting_reference }}
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small mb-1">Status</label>
+                        {{ roll_call_form.status }}
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <button type="submit" class="btn btn-g10 btn-sm w-100">Record</button>
+                    </div>
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Member</th>
+                                <th>Meeting</th>
+                                <th>Attendance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rc in recent_roll_calls %}
+                            <tr>
+                                <td class="text-nowrap">{{ rc.meeting_date|date:"d M Y" }}</td>
+                                <td class="fw-medium">{{ rc.member.full_name }} ({{ rc.member.member_number }})</td>
+                                <td>{{ rc.meeting_reference }}</td>
+                                <td>
+                                    <span class="badge {% if rc.status == 'PRESENT' %}text-bg-success{% elif rc.status == 'ABSENT_WITH_APOLOGY' %}text-bg-warning text-dark{% else %}text-bg-danger{% endif %}">
+                                        {{ rc.get_status_display }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-2">No regular meeting roll calls recorded yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-patch-check me-2 text-success"></i>Recent Member Certificates</h3>
+                <a href="{% url 'governance:certificate_list' %}" class="small text-decoration-none text-success">View all</a>
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for cert in certificates %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <div>
+                        <a href="{% url 'governance:certificate_detail' cert.pk %}" class="fw-semibold text-decoration-none">
+                            {{ cert.certificate_number }}
+                        </a>
+                        <div class="text-muted">{{ cert.member.full_name }}</div>
+                    </div>
+                    <span class="badge text-bg-{{ cert.status_badge_class }}">{{ cert.get_status_display }}</span>
+                </li>
+                {% empty %}
+                <li class="list-group-item text-center text-muted py-3">No certificates issued yet.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Membership Exits Register -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-door-open me-2 text-danger"></i>Membership Exits &amp; Refund Settlements</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Exit Code</th>
+                    <th>Member</th>
+                    <th>Exit Type</th>
+                    <th>Effective Date</th>
+                    <th class="text-end">Gross Shares</th>
+                    <th class="text-end">Deduction</th>
+                    <th class="text-end">Obligations</th>
+                    <th class="text-end">Net Refund</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in exits %}
+                <tr>
+                    <td class="fw-semibold">
+                        <a href="{% url 'governance:exit_detail' rec.pk %}" class="text-decoration-none">{{ rec.exit_code }}</a>
+                    </td>
+                    <td>
+                        <div class="fw-medium">{{ rec.member.full_name }}</div>
+                        <div class="text-muted">{{ rec.member.member_number }}</div>
+                    </td>
+                    <td>{{ rec.get_exit_type_display }}</td>
+                    <td class="text-nowrap">{{ rec.effective_date|date:"d M Y"|default:"—" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ rec.gross_shares|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ rec.exit_deduction_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-warning">{{ CURRENCY_SYMBOL }} {{ rec.total_obligations|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ rec.net_refund_payable|floatformat:2|intcomma }}</td>
+                    <td><span class="badge text-bg-{{ rec.status_badge_class }}">{{ rec.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <a href="{% url 'governance:exit_detail' rec.pk %}" class="btn btn-outline-secondary btn-sm">Open</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="10" class="text-center text-muted py-4">No membership exit records found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Dissolution Plans Summary -->
+{% if can_view_all_statements %}
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-pie-chart me-2 text-warning"></i>Group Dissolution Plans (AGM 2/3 + Registrar)</h3>
+        <a href="{% url 'governance:dissolution_calculator' %}" class="btn btn-outline-secondary btn-sm">Open Dissolution Calculator</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Plan Code</th>
+                    <th>Title</th>
+                    <th class="text-end">Share Pool</th>
+                    <th class="text-end">Investments Pool</th>
+                    <th class="text-end">Net Total Payout</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for plan in dissolution_plans %}
+                <tr>
+                    <td><code>{{ plan.plan_code }}</code></td>
+                    <td class="fw-medium">{{ plan.title }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ plan.distributable_share_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ plan.distributable_investments_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ plan.total_net_payout|floatformat:2|intcomma }}</td>
+                    <td><span class="badge text-bg-{{ plan.status_badge_class }}">{{ plan.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <a href="{% url 'governance:dissolution_detail' plan.pk %}" class="btn btn-outline-secondary btn-sm">Open</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-3">No dissolution plans created.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

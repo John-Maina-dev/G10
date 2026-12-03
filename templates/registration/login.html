@@ -1,0 +1,174 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="{{ SYS_DEFAULT_THEME_ATTR|default:'light' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Sign in to the {{ GROUP_NAME }} ({{ GROUP_LOCATION }}) financial and governance portal.">
+    <meta name="theme-color" content="{{ SYS.primary_color|default:'#0B1F4D' }}">
+    <title>Sign In | {{ GROUP_NAME }}</title>
+    <link rel="icon" href="{{ SYS_FAVICON_URL }}">
+    <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+    <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+
+    <!-- Flash-free Light/Dark theme initializer -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem("g10-theme");
+                var sysDefault = "{{ SYS_DEFAULT_THEME_MODE|default:'auto' }}";
+                var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+                var resolved = saved || (sysDefault === "light" || sysDefault === "dark" ? sysDefault : (prefersDark ? "dark" : "light"));
+                document.documentElement.setAttribute("data-bs-theme", resolved);
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Vendored Assets Only — Zero External CDNs -->
+    <link href="{% static 'vendor/fonts/inter/inter.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/g10.min.css' %}" rel="stylesheet">
+    <style>
+        :root, [data-bs-theme="light"] {
+            --g10-navy-900: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-navy: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-primary: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-accent: {{ SYS.secondary_color|default:"#2563EB" }};
+            --bs-primary: {{ SYS.primary_color|default:"#0B1F4D" }};
+        }
+        {% if SYS_LOGIN_BG_URL %}
+        .g10-login-body {
+            background-image: linear-gradient(135deg, rgba(6, 18, 48, 0.78), rgba(11, 31, 77, 0.65)), url("{{ SYS_LOGIN_BG_URL }}") !important;
+            background-size: cover !important;
+            background-position: center !important;
+        }
+        {% endif %}
+    </style>
+</head>
+<body class="g10-login-body">
+
+<button class="btn btn-light border btn-sm g10-theme-btn g10-login-theme-float shadow-sm"
+        type="button"
+        data-g10-theme-toggle
+        aria-label="Toggle light or dark theme"
+        aria-pressed="false"
+        title="Switch Light / Dark Theme (Alt+T)">
+    <i class="bi bi-moon-stars-fill" data-g10-theme-icon></i>
+</button>
+
+<main class="card g10-login-card" role="main">
+    <div class="card-body p-4 p-sm-5">
+        <div class="text-center mb-4">
+            <img src="{{ SYS_LOGO_URL }}"
+                 alt="{{ GROUP_NAME }} Logo"
+                 class="g10-brand-logo-lg mx-auto d-block mb-3"
+                 width="76"
+                 height="76"
+                 style="object-fit: contain;">
+            <h1 class="h4 fw-bold mb-1">{{ GROUP_NAME }}</h1>
+            <p class="text-muted small mb-0">
+                {% if SYS.tagline %}{{ SYS.tagline }} &bull; {% else %}Management System &bull; {% endif %}{{ GROUP_LOCATION }} &bull; Est. {{ GROUP_FORMATION_DATE }}
+            </p>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{% if 'error' in message.tags %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} py-2 small" role="alert">
+                <i class="bi bi-info-circle-fill me-1"></i>{{ message }}
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        {% if form.errors %}
+        <div class="alert alert-danger py-2 small" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            {% if form.non_field_errors %}
+                {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+            {% else %}
+                Invalid email/phone number or password. Please try again.
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if next and not user.is_authenticated %}
+        <div class="alert alert-info py-2 small" role="alert">
+            <i class="bi bi-lock me-1"></i>
+            Please sign in with your email or phone number to continue.
+        </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}" novalidate>
+            {% csrf_token %}
+
+            <div class="mb-3">
+                <label for="id_username" class="form-label fw-medium small">
+                    Email or Phone Number
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                    <input type="text"
+                           name="username"
+                           id="id_username"
+                           value="{{ form.username.value|default:'' }}"
+                           class="form-control"
+                           placeholder="e.g. member@g10-kitale.or.ke or 0712345678"
+                           autocomplete="username"
+                           required
+                           autofocus>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label for="id_password" class="form-label fw-medium small mb-0">Password</label>
+                    <a href="{% url 'password_reset' %}" class="small text-decoration-none">Forgot password?</a>
+                </div>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="bi bi-key"></i></span>
+                    <input type="password"
+                           name="password"
+                           id="id_password"
+                           class="form-control"
+                           placeholder="Enter your password"
+                           autocomplete="current-password"
+                           required>
+                    <button class="btn btn-outline-secondary"
+                            type="button"
+                            data-toggle-password="id_password"
+                            aria-label="Toggle password visibility">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% endif %}
+
+            <div class="d-grid">
+                <button type="submit" class="btn btn-g10 py-2 fw-semibold">
+                    <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+                </button>
+            </div>
+        </form>
+
+        <hr class="my-4">
+        {% if SYS is None or SYS.public_registration_enabled %}
+        <div class="text-center mb-2">
+            <span class="text-muted small">New member?</span>
+            <a href="{% url 'register' %}" class="small fw-semibold text-decoration-none ms-1">
+                Register for an account
+            </a>
+        </div>
+        {% endif %}
+        <p class="text-center text-muted small mb-0">
+            Sign in with your registered email or Kenyan mobile number (<code>07...</code> / <code>+254...</code>).
+        </p>
+    </div>
+</main>
+
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'js/g10.min.js' %}"></script>
+</body>
+</html>

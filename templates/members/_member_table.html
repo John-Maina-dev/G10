@@ -1,0 +1,136 @@
+<div class="card g10-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>
+                        <a href="?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'full_name' %}-full_name{% else %}full_name{% endif %}"
+                           hx-get="{% url 'members:list' %}?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'full_name' %}-full_name{% else %}full_name{% endif %}"
+                           hx-target="#membersTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Member
+                            <i class="bi bi-arrow-{% if current_sort == 'full_name' %}up{% elif current_sort == '-full_name' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th>ID Number</th>
+                    <th>Contact</th>
+                    <th>Category</th>
+                    <th>
+                        <a href="?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'date_joined' %}-date_joined{% else %}date_joined{% endif %}"
+                           hx-get="{% url 'members:list' %}?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'date_joined' %}-date_joined{% else %}date_joined{% endif %}"
+                           hx-target="#membersTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Joined
+                            <i class="bi bi-arrow-{% if current_sort == 'date_joined' %}up{% elif current_sort == '-date_joined' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th>
+                        <a href="?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'status' %}-status{% else %}status{% endif %}"
+                           hx-get="{% url 'members:list' %}?q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={% if current_sort == 'status' %}-status{% else %}status{% endif %}"
+                           hx-target="#membersTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Status
+                            <i class="bi bi-arrow-{% if current_sort == 'status' %}up{% elif current_sort == '-status' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for member in members %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if member.avatar_url %}
+                            <img src="{{ member.avatar_url }}" alt="{{ member.full_name }}" class="g10-avatar" width="38" height="38" loading="lazy" decoding="async">
+                            {% else %}
+                            <span class="g10-avatar g10-avatar-placeholder" aria-hidden="true">{{ member.full_name|slice:":2" }}</span>
+                            {% endif %}
+                            <div>
+                                <a href="{% url 'members:detail' member.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ member.full_name }}
+                                </a>
+                                <div class="text-muted">{{ member.member_number }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if can_view_all_id_numbers or member.user_id == user.id %}
+                        <code>{{ member.id_number }}</code>
+                        {% else %}
+                        <span class="text-muted" title="National ID masked for privacy">
+                            <i class="bi bi-lock-fill me-1 small"></i>{{ member.masked_id_number }}
+                        </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div>{{ member.phone }}</div>
+                        <div class="text-muted">{{ member.email }}</div>
+                    </td>
+                    <td>
+                        {% if member.is_founding %}
+                        <span class="badge g10-badge-navy">Founding</span>
+                        {% else %}
+                        <span class="badge text-bg-info bg-opacity-10 text-info border border-info border-opacity-25">Joining</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ member.date_joined|date:"d M Y" }}</td>
+                    <td>
+                        <span class="badge text-bg-{{ member.status_badge_class }}">
+                            {{ member.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'members:detail' member.pk %}" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-eye"></i> View
+                        </a>
+                        {% if can_manage_members %}
+                        <a href="{% url 'members:update' member.pk %}" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-pencil"></i> Edit
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="p-0">
+                        {% include "partials/empty_state.html" with icon="bi-people" title="No members found" message="Try clearing your search or status filter." %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if is_paginated %}
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+        <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+        <nav aria-label="Member pagination">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link"
+                       href="?page={{ page_obj.previous_page_number }}&q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={{ current_sort }}"
+                       hx-get="{% url 'members:list' %}?page={{ page_obj.previous_page_number }}&q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={{ current_sort }}"
+                       hx-target="#membersTableWrapper"
+                       hx-push-url="true">Previous</a>
+                </li>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link"
+                       href="?page={{ page_obj.next_page_number }}&q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={{ current_sort }}"
+                       hx-get="{% url 'members:list' %}?page={{ page_obj.next_page_number }}&q={{ current_query|urlencode }}&status={{ current_status }}&membership_type={{ current_membership_type }}&sort={{ current_sort }}"
+                       hx-target="#membersTableWrapper"
+                       hx-push-url="true">Next</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+

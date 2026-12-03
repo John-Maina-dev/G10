@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Exit Refund Calculator | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Constitutional Exit Refund Calculator{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-success"></i>Select Scenario</h2>
+                <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <form method="get">
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Member</label>
+                        {{ form.member }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Exit Scenario</label>
+                        {{ form.exit_type }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Valuation Date</label>
+                        {{ form.as_of_date }}
+                    </div>
+                    <button type="submit" class="btn btn-g10 w-100">Calculate Refund</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        {% if calculation %}
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="h6 fw-bold mb-0">{{ calculation.member.full_name }} ({{ calculation.member.member_number }})</h3>
+                    <small class="text-muted">Valued as of {{ calculation.as_of_date|date:"d M Y" }}</small>
+                </div>
+                <span class="badge text-bg-light border text-dark">{{ calculation.exit_type }}</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 small">
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">Gross Member Share Capital</td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ calculation.gross_shares|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Constitutional Exit Deduction ({{ calculation.exit_deduction_pct|floatformat:2 }}%)</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ calculation.exit_deduction_amount|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Outstanding Loans (Principal + Interest + Late Penalties)</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ calculation.outstanding_loans|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unpaid Constitutional Fines</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ calculation.unpaid_fines|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unpaid Monthly Share Default Penalties</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ calculation.share_penalty_arrears|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unrefunded Welfare Advances</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ calculation.welfare_advances_outstanding|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr class="table-success fw-bold">
+                            <td>Net Share Refund Payable</td>
+                            <td class="text-end g10-money fs-6">{{ CURRENCY_SYMBOL }} {{ calculation.net_refund_payable|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% if calculation.member_deficit_owed > 0 %}
+                        <tr class="table-danger fw-bold">
+                            <td>Remaining Deficit Owed by Member / Estate</td>
+                            <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ calculation.member_deficit_owed|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% endif %}
+                        <tr class="table-light">
+                            <td>
+                                <strong>Investment Project Holdings</strong>
+                                <div class="text-muted">{{ calculation.investments_disposition }}</div>
+                            </td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ calculation.total_invested|floatformat:2|intcomma }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="card g10-card bg-white">
+            <div class="card-body text-center text-muted py-5 small">
+                Choose a member and exit scenario on the left to preview the exact constitutional share refund, obligations, and investment disposition.
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

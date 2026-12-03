@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Arrears &amp; 3-Month Default Flags | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Arrears &amp; 3-Month Default Flags{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Share, Welfare &amp; Default Penalty Arrears</h2>
+        <p class="text-muted small mb-0">
+            Default penalty: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.FINE_MONTHLY_SHARE_DEFAULT|floatformat:2|intcomma }} after month end &bull;
+            Auto-flag threshold: {{ CONSTITUTION.SHARE_DEFAULT_EXPULSION_MONTHS }} missed months without valid reason.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'contributions:overview' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+        {% if can_record_money %}
+        <form method="post" action="{% url 'contributions:assess_defaults' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">
+                <i class="bi bi-shield-exclamation me-1"></i>Run Month-End Default Check
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Active 3-Month Default Flags -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold text-danger mb-0">
+            <i class="bi bi-flag-fill me-2"></i>Active {{ CONSTITUTION.SHARE_DEFAULT_EXPULSION_MONTHS }}-Month Missed Membership Flags
+        </h3>
+        <span class="badge text-bg-danger">{{ active_flags|length }} Active</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th>Missed Months</th>
+                    <th>Missed Periods</th>
+                    <th class="text-end">Share Arrears</th>
+                    <th class="text-end">Penalty Arrears</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for flag in active_flags %}
+                <tr>
+                    <td class="fw-semibold">{{ flag.member.full_name }} ({{ flag.member.member_number }})</td>
+                    <td><span class="badge text-bg-danger">{{ flag.missed_months_count }} months</span></td>
+                    <td><code>{{ flag.missed_periods }}</code></td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ flag.total_share_arrears|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ flag.total_penalty_arrears|floatformat:2|intcomma }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'contributions:member_ledger' flag.member.pk %}" class="btn btn-outline-danger btn-sm">Review Ledger</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No active 3-month default flags.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Member Arrears Breakdown -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-check me-2 text-success"></i>Member Arrears Summary</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end">Entry Balance</th>
+                    <th class="text-end">Share Arrears</th>
+                    <th class="text-end">Penalty Arrears</th>
+                    <th class="text-end">Welfare Arrears</th>
+                    <th class="text-center">Missed Mo.</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in arrears_rows %}
+                <tr>
+                    <td>
+                        <a href="{% url 'contributions:member_ledger' row.member.pk %}" class="fw-semibold text-decoration-none text-dark">
+                            {{ row.member.full_name }}
+                        </a>
+                        <div class="text-muted">{{ row.member.member_number }}</div>
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.summary.entry_share_balance|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if row.summary.monthly_share_arrears > 0 %}text-danger{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ row.summary.monthly_share_arrears|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money {% if row.summary.penalty_arrears > 0 %}text-danger{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ row.summary.penalty_arrears|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.summary.welfare_arrears|floatformat:2|intcomma }}</td>
+                    <td class="text-center">
+                        {% if row.summary.active_default_flag %}
+                        <span class="badge text-bg-danger">{{ row.summary.missed_months_count }} (Flagged)</span>
+                        {% else %}
+                        {{ row.summary.missed_months_count }}
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'contributions:member_ledger' row.member.pk %}" class="btn btn-outline-success btn-sm">Ledger</a>
+                        {% if can_record_money %}
+                        <a href="{% url 'contributions:record_payment' %}?member={{ row.member.pk }}" class="btn btn-g10 btn-sm">Pay</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">All members are up to date with zero arrears.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

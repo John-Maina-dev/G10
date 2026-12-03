@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ loan.loan_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Loan Dossier &mdash; {{ loan.loan_number }}{% endblock %}
+
+{% block content %}
+<!-- Header Card -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ loan.loan_number }}</h2>
+                <span class="badge text-bg-{{ loan.status_badge_class }}">{{ loan.get_status_display }}</span>
+                {% if loan.is_top_up %}<span class="badge text-bg-info bg-opacity-25 text-dark">Top-Up Loan</span>{% endif %}
+            </div>
+            <div class="small text-muted">
+                <strong>{{ loan.member.full_name }}</strong> ({{ loan.member.member_number }}) &bull;
+                {{ loan.get_loan_type_display }} &bull;
+                {{ loan.tenure_months }} month(s) @ {{ loan.interest_rate_pct }}%
+                {% if loan.annual_interest_rate_pct > 0 %}({{ loan.annual_interest_rate_pct }}% p.a. reducing balance){% endif %}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'loans:member_statement' loan.member.pk %}" class="btn btn-outline-secondary btn-sm">Member Loan Statement</a>
+            {% if can_submit_draft %}
+            <form method="post" action="{% url 'loans:submit' loan.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-g10 btn-sm">
+                    <i class="bi bi-send me-1"></i>Submit &amp; Open Vote
+                </button>
+            </form>
+            {% endif %}
+            {% if can_open_voting %}
+            <form method="post" action="{% url 'loans:open_voting' loan.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-g10 btn-sm">
+                    <i class="bi bi-ballot me-1"></i>Open Member Vote
+                </button>
+            </form>
+            {% endif %}
+            {% if can_upload_collateral %}
+            <a href="{% url 'loans:collateral_add' loan.pk %}" class="btn btn-outline-warning btn-sm text-dark">
+                <i class="bi bi-file-earmark-lock me-1"></i>Upload Collateral &amp; Oath
+            </a>
+            {% endif %}
+            {% if can_record_money and loan.status == 'DISBURSED' %}
+            <form method="post" action="{% url 'loans:activate' loan.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-g10 btn-sm">Activate Loan</button>
+            </form>
+            {% endif %}
+            {% if can_record_money and loan.status == 'ACTIVE' or can_record_money and loan.status == 'DEFAULTED' %}
+            <form method="post" action="{% url 'loans:assess_penalties' %}" class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="loan_id" value="{{ loan.pk }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm">Assess 5% Penalties</button>
+            </form>
+            <a href="{% url 'loans:repay' loan.pk %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-cash-coin me-1"></i>Record Repayment
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Key Figures Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Approved Principal</div>
+                <div class="h4 fw-bold text-success g10-money mb-1">{{ CURRENCY_SYMBOL }} {{ loan.approved_amount|floatformat:2|intcomma }}</div>
+                <div class="small text-muted">Fee ({{ loan.processing_fee_rate_pct }}%): {{ CURRENCY_SYMBOL }} {{ loan.processing_fee_amount|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Net Disbursed Cash</div>
+                <div class="h4 fw-bold g10-money mb-1">{{ CURRENCY_SYMBOL }} {{ loan.net_disbursed_amount|floatformat:2|intcomma }}</div>
+                <div class="small text-muted">
+                    {% if loan.offset_amount > 0 %}Top-Up offset: {{ CURRENCY_SYMBOL }} {{ loan.offset_amount|floatformat:2|intcomma }}{% else %}No offset{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Outstanding</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">{{ CURRENCY_SYMBOL }} {{ loan.total_outstanding|floatformat:2|intcomma }}</div>
+                <div class="small text-muted">Repaid principal: {{ loan.principal_repaid_percentage }}%</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Late Penalties (Unpaid)</div>
+                <div class="h4 fw-bold {% if loan.outstanding_penalties > 0 %}text-danger{% else %}text-success{% endif %} g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ loan.outstanding_penalties|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">5% compounded / overdue mo</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Eligibility, Approvals & Disbursement Row -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-clipboard-check me-2 text-success"></i>Eligibility &amp; Terms Snapshot</h3>
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-0 gy-2">
+                    <dt class="col-5 text-muted">3-Mo Backdated Shares</dt>
+                    <dd class="col-7 mb-0 g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ loan.backdated_shares_snapshot|floatformat:2|intcomma }}</dd>
+
+                    <dt class="col-5 text-muted">Unsecured Ceiling</dt>
+                    <dd class="col-7 mb-0 g10-money">{{ CURRENCY_SYMBOL }} {{ loan.unsecured_limit_snapshot|floatformat:2|intcomma }} (<code>{{ loan.interpretation_snapshot }}</code>)</dd>
+
+                    <dt class="col-5 text-muted">Schedule Method</dt>
+                    <dd class="col-7 mb-0">{{ loan.get_interest_method_display }}</dd>
+
+                    {% if loan.is_top_up %}
+                    <dt class="col-5 text-muted">Offset Previous Loan</dt>
+                    <dd class="col-7 mb-0">
+                        <a href="{% url 'loans:detail' loan.previous_loan.pk %}">{{ loan.previous_loan.loan_number }}</a>
+                        ({{ loan.prior_paid_months }} prior + {{ loan.tenure_months }} new = {{ loan.combined_tenure_months }}/{{ CONSTITUTION.TOP_UP_MAX_TOTAL_MONTHS }} mo)
+                    </dd>
+                    {% endif %}
+
+                    <dt class="col-5 text-muted">Purpose</dt>
+                    <dd class="col-7 mb-0">{{ loan.purpose }}</dd>
+
+                    {% if loan.disbursed_date %}
+                    <dt class="col-5 text-muted">Disbursed</dt>
+                    <dd class="col-7 mb-0">
+                        {{ loan.disbursed_date|date:"d M Y" }} by {{ loan.disbursed_by.display_name }}
+                        ({{ loan.get_disbursement_method_display }}{% if loan.disbursement_reference %} &bull; {{ loan.disbursement_reference }}{% endif %})
+                    </dd>
+                    {% endif %}
+
+                    {% if loan.disbursement_ledger_entry %}
+                    <dt class="col-5 text-muted">Ledger Link</dt>
+                    <dd class="col-7 mb-0">
+                        <a href="{% url 'contributions:member_ledger' loan.member.pk %}" class="text-decoration-none fw-medium">
+                            Ledger Entry #{{ loan.disbursement_ledger_entry.pk }}
+                        </a>
+                        {% if loan.processing_fee_ledger_entry %}
+                        &bull; Fee Entry #{{ loan.processing_fee_ledger_entry.pk }}
+                        {% endif %}
+                    </dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        {% include "loans/_voting_panel.html" %}
+    </div>
+</div>
+
+<!-- Loan Lifecycle Status History -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-signpost-split me-2 text-success"></i>Approval &amp; Lifecycle Timeline</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Transition</th>
+                    <th>Actor</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hist in status_history %}
+                <tr>
+                    <td class="text-nowrap">{{ hist.changed_at|date:"d M Y, H:i" }}</td>
+                    <td class="text-nowrap">
+                        {% if hist.from_status %}<span class="badge text-bg-light border text-muted">{{ hist.get_from_status_display }}</span> &rarr; {% endif %}
+                        <span class="badge text-bg-success bg-opacity-10 text-success">{{ hist.get_to_status_display }}</span>
+                    </td>
+                    <td>{% if hist.changed_by %}{{ hist.changed_by.display_name }}{% else %}System{% endif %}</td>
+                    <td class="text-muted">{{ hist.note|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">No lifecycle history recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Collateral Section (for Secured Long-Term Loans) -->
+{% if loan.requires_collateral or loan.collaterals.all %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-lock me-2 text-warning"></i>Collateral &amp; Lawyer's Written Oath</h3>
+        {% if can_upload_collateral %}
+        <a href="{% url 'loans:collateral_add' loan.pk %}" class="btn btn-outline-success btn-sm">Add Collateral</a>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Type &amp; Ref</th>
+                    <th>Owner &amp; Advocate</th>
+                    <th class="text-end">Est. Value</th>
+                    <th>Documents</th>
+                    <th>Status</th>
+                    {% if can_verify_collateral %}<th class="text-end">Verify</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for col in loan.collaterals.all %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ col.get_collateral_type_display }}</div>
+                        <div class="text-muted">{{ col.document_number }}</div>
+                    </td>
+                    <td>
+                        <div>{{ col.owner_name }}</div>
+                        <div class="text-muted">Adv. {{ col.advocate_name }} ({{ col.oath_date|date:"d M Y" }})</div>
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ col.estimated_value|floatformat:2|intcomma }}</td>
+                    <td>
+                        {% if col.collateral_document %}<a href="{{ col.collateral_document.url }}" target="_blank" class="me-2">Collateral File</a>{% endif %}
+                        {% if col.lawyers_oath_document %}<a href="{{ col.lawyers_oath_document.url }}" target="_blank">Lawyer's Oath</a>{% endif %}
+                    </td>
+                    <td>
+                        <span class="badge {% if col.verification_status == 'VERIFIED' %}text-bg-success{% elif col.verification_status == 'REJECTED' %}text-bg-danger{% else %}text-bg-warning text-dark{% endif %}">
+                            {{ col.get_verification_status_display }}
+                        </span>
+                    </td>
+                    {% if can_verify_collateral %}
+                    <td class="text-end">
+                        <form method="post" action="{% url 'loans:collateral_verify' loan.pk col.pk %}" class="d-inline-flex gap-1">
+                            {% csrf_token %}
+                            {{ verify_form.verification_status }}
+                            <button type="submit" class="btn btn-outline-success btn-sm">Save</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-danger py-3">
+                        Required: Upload Vehicle Logbook or Land Title Deed + Lawyer's Written Oath before approval/disbursement.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Repayment Schedule Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar3 me-2 text-success"></i>Repayment Schedule</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Due Date</th>
+                    <th class="text-end">Opening</th>
+                    <th class="text-end">Principal Due</th>
+                    <th class="text-end">Interest Due</th>
+                    <th class="text-end">5% Penalty</th>
+                    <th class="text-end">Paid</th>
+                    <th class="text-end">Balance</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inst in installments %}
+                <tr>
+                    <td>{{ inst.installment_number }}</td>
+                    <td class="text-nowrap">{{ inst.due_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ inst.opening_balance|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ inst.principal_due|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ inst.interest_due|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if inst.unpaid_penalty > 0 %}text-danger fw-semibold{% endif %}">
+                        {{ inst.penalty_accrued|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money text-success">{{ inst.total_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-semibold">{{ inst.balance_remaining|floatformat:2|intcomma }}</td>
+                    <td>
+                        <span class="badge {% if inst.status == 'PAID' %}text-bg-success{% elif inst.status == 'OVERDUE' %}text-bg-danger{% elif inst.status == 'PARTIAL' %}text-bg-warning text-dark{% else %}text-bg-light border text-dark{% endif %}">
+                            {{ inst.get_status_display }}{% if inst.months_overdue > 0 and inst.status != 'PAID' %} ({{ inst.months_overdue }}m){% endif %}
+                        </span>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">Schedule will be generated when the Treasurer disburses this loan.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Repayments & Penalty Audit History -->
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-receipt me-2 text-success"></i>Recorded Repayments</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Receipt</th>
+                            <th>Date</th>
+                            <th class="text-end">Principal</th>
+                            <th class="text-end">Interest</th>
+                            <th class="text-end">Penalty</th>
+                            <th class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rep in repayments %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ rep.receipt_number }}</div>
+                                <div class="text-muted">{{ rep.get_source_display }}</div>
+                            </td>
+                            <td class="text-nowrap">{{ rep.payment_date|date:"d M Y" }}</td>
+                            <td class="text-end g10-money">{{ rep.principal_portion|floatformat:2|intcomma }}</td>
+                            <td class="text-end g10-money">{{ rep.interest_portion|floatformat:2|intcomma }}</td>
+                            <td class="text-end g10-money">{{ rep.penalty_portion|floatformat:2|intcomma }}</td>
+                            <td class="text-end g10-money fw-bold text-success">{{ rep.total_amount|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No repayments recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-percent me-2 text-danger"></i>5% Compounded Penalty Log</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Inst #</th>
+                            <th>Overdue Mo.</th>
+                            <th class="text-end">Base</th>
+                            <th class="text-end">Penalty (5%)</th>
+                            <th class="text-end">New Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in penalty_logs %}
+                        <tr>
+                            <td>#{{ log.installment.installment_number }}</td>
+                            <td>Month {{ log.penalty_month_index }} ({{ log.assessment_date|date:"d M Y" }})</td>
+                            <td class="text-end g10-money">{{ log.compounding_base|floatformat:2|intcomma }}</td>
+                            <td class="text-end g10-money text-danger fw-semibold">{{ log.penalty_amount|floatformat:2|intcomma }}</td>
+                            <td class="text-end g10-money">{{ log.resulting_overdue_balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-4">No late penalties assessed.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Reports, Exports &amp; Reminders | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Reports Pack (PDF &amp; Excel) &amp; Automated Reminders{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1"><i class="bi bi-file-earmark-bar-graph text-success me-2"></i>G-10 Reports &amp; AGM Pack</h2>
+            <p class="small text-muted mb-0">
+                Inspect live constitutional reports online or export to branded <strong>PDF</strong> and <strong>Microsoft Excel (.xlsx)</strong>.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <form method="get" class="d-flex align-items-center gap-1">
+                <label class="small text-muted mb-0">FY:</label>
+                <input type="number" name="year" value="{{ selected_year }}" min="2019" max="2100" class="form-control form-control-sm" style="width: 86px;">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Set</button>
+            </form>
+            {% if can_run_reminders %}
+            <form method="post" action="{% url 'reports:run_reminders' %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-g10 btn-sm">
+                    <i class="bi bi-bell-fill me-1"></i>Run Constitutional Reminders (Email + In-App + SMS)
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Reports Grid -->
+<div class="row g-3 mb-4">
+    {% if can_view_all_reports %}
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-building-check text-success me-2"></i>Group Summary (FY {{ selected_year }})</h3>
+                <p class="small text-muted flex-grow-1">Executive overview: members, share capital, loans, welfare, investments, GL Trial Balance &amp; office bearers.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:group_summary' %}?year={{ selected_year }}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:group_summary' %}?year={{ selected_year }}&export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:group_summary' %}?year={{ selected_year }}&export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_view_arrears %}
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-exclamation-octagon text-danger me-2"></i>Consolidated Arrears Report</h3>
+                <p class="small text-muted flex-grow-1">Monthly share arrears, Ksh 2,000 default penalties, overdue loan installments, unpaid fines &amp; welfare refunds.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:arrears' %}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:arrears' %}?export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:arrears' %}?export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_view_all_reports %}
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-cash-coin text-primary me-2"></i>Loan Portfolio &amp; Collateral</h3>
+                <p class="small text-muted flex-grow-1">Emergency (2%), Short-Term (6%), Long-Term (15% p.a.) balances, overdue installments, 5% penalties &amp; collateral.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:loan_portfolio' %}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:loan_portfolio' %}?export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:loan_portfolio' %}?export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-award text-warning me-2"></i>Annual Dividends (FY {{ selected_year }})</h3>
+                <p class="small text-muted flex-grow-1">Dividend pool (penalties + loan interest), year-share weightings, &gt;6m AGM deductions &amp; net payouts.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:dividends' %}?year={{ selected_year }}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:dividends' %}?year={{ selected_year }}&export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:dividends' %}?year={{ selected_year }}&export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-calendar-event text-info me-2"></i>Upcoming Meetings &amp; AGM Deadline</h3>
+                <p class="small text-muted flex-grow-1">Scheduled meetings, next First Sunday regular meeting &amp; mandatory 30-day AGM notice compliance.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:upcoming_meetings' %}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:upcoming_meetings' %}?export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:upcoming_meetings' %}?export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body d-flex flex-column">
+                <h3 class="h6 fw-bold mb-1"><i class="bi bi-clipboard2-check text-secondary me-2"></i>Audit Reports &amp; Findings</h3>
+                <p class="small text-muted flex-grow-1">Chairperson-formed &amp; member-approved Audit Committees, uploaded audit opinions &amp; findings tracker.</p>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'reports:audits' %}" class="btn btn-outline-dark btn-sm">View</a>
+                    <a href="{% url 'reports:audits' %}?export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>PDF</a>
+                    <a href="{% url 'reports:audits' %}?export=xlsx" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Member Statements Export Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-person me-2 text-success"></i>Member Statements (Shares, Loans, Welfare &amp; Fines)</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member #</th>
+                    <th>Full Name</th>
+                    <th>Status</th>
+                    <th class="text-end">Export Statement</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in members_for_statement %}
+                <tr>
+                    <td><code>{{ m.member_number }}</code></td>
+                    <td class="fw-medium">{{ m.full_name }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ m.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <a href="{% url 'members:statement' m.pk %}" class="btn btn-outline-dark btn-sm">HTML</a>
+                        <a href="{% url 'reports:member_statement' m.pk %}?export=pdf" class="btn btn-outline-danger btn-sm">PDF</a>
+                        <a href="{% url 'reports:member_statement' m.pk %}?export=xlsx" class="btn btn-outline-success btn-sm">Excel</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">No linked member statements available.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if can_view_all_reports %}
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-alarm me-2 text-warning"></i>Recent Constitutional Reminders Dispatched</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light"><tr><th>Type</th><th>Recipient</th><th>Summary</th><th>Date</th></tr></thead>
+                    <tbody>
+                        {% for rl in recent_reminders %}
+                        <tr>
+                            <td><span class="badge text-bg-light border text-dark">{{ rl.get_reminder_type_display }}</span></td>
+                            <td>{{ rl.recipient.display_name|default:"—" }}</td>
+                            <td>{{ rl.summary }}</td>
+                            <td class="text-nowrap">{{ rl.dispatched_at|date:"d M H:i" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">No reminders dispatched yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-chat-dots me-2 text-primary"></i>SMS-Ready Gateway Dispatch Log</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light"><tr><th>Phone</th><th>Provider</th><th>Status</th><th>Sent</th></tr></thead>
+                    <tbody>
+                        {% for sl in recent_sms_logs %}
+                        <tr>
+                            <td><code>{{ sl.phone_number }}</code></td>
+                            <td>{{ sl.provider }}</td>
+                            <td><span class="badge {% if sl.status == 'SENT' %}text-bg-success{% elif sl.status == 'QUEUED' %}text-bg-info text-dark{% else %}text-bg-secondary{% endif %}">{{ sl.status }}</span></td>
+                            <td class="text-nowrap">{{ sl.created_at|date:"d M H:i" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">No SMS dispatches logged yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

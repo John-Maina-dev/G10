@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}{{ meeting.meeting_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Meeting — {{ meeting.meeting_code }}{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ meeting.title }}</h2>
+                <span class="badge text-bg-{{ meeting.status_badge_class }}">{{ meeting.get_status_display }}</span>
+                {% if meeting.is_minutes_confirmed %}
+                <span class="badge text-bg-success"><i class="bi bi-patch-check me-1"></i>Minutes Confirmed</span>
+                {% endif %}
+            </div>
+            <div class="small text-muted">
+                <code>{{ meeting.meeting_code }}</code> &bull; {{ meeting.get_meeting_type_display }} &bull;
+                {{ meeting.scheduled_date|date:"l, d M Y" }}{% if meeting.start_time %} at {{ meeting.start_time|time:"H:i" }}{% endif %} &bull;
+                Venue: {{ meeting.venue }}
+                {% if meeting.notice_sent_at %}&bull; Notice Sent: {{ meeting.notice_sent_at|date:"d M Y H:i" }}{% endif %}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'meetings:list' %}" class="btn btn-outline-secondary btn-sm">All Meetings</a>
+            {% if can_manage_meetings and meeting.status == 'SCHEDULED' %}
+            <form method="post" action="{% url 'meetings:send_notice' meeting.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-sm">Issue Official Notice (In-App + Email + SMS)</button>
+            </form>
+            {% endif %}
+            {% if can_manage_meetings and meeting.status == 'HELD' and not meeting.is_minutes_confirmed %}
+            <form method="post" action="{% url 'meetings:confirm_minutes' meeting.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-check2-circle me-1"></i>Confirm Minutes
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Constitutional Structured Agenda -->
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-check me-2 text-success"></i>Constitutional Agenda</h3>
+                {% if meeting.agenda_items.all %}
+                <span class="badge text-bg-light border">{{ meeting.agenda_items.count }} items</span>
+                {% endif %}
+            </div>
+            <div class="card-body small">
+                {% if meeting.agenda_items.all %}
+                <div class="list-group list-group-flush mb-3">
+                    {% for item in meeting.agenda_items.all %}
+                    <div class="list-group-item px-0">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <span class="badge text-bg-{% if item.is_completed %}success{% else %}secondary{% endif %} me-1">{{ item.order }}</span>
+                                <strong class="{% if item.is_completed %}text-decoration-line-through text-muted{% endif %}">{{ item.title }}</strong>
+                                {% if item.notes %}
+                                <div class="text-muted mt-1">{{ item.notes }}</div>
+                                {% endif %}
+                            </div>
+                            {% if can_manage_meetings %}
+                            <form method="post" action="{% url 'meetings:update_agenda_item' meeting.pk item.pk %}" class="d-flex gap-1 align-items-center">
+                                {% csrf_token %}
+                                <input type="text" name="notes" value="{{ item.notes }}" class="form-control form-control-sm" placeholder="Item note" style="width: 140px;">
+                                <input type="hidden" name="is_completed" value="{% if item.is_completed %}0{% else %}1{% endif %}">
+                                <button type="submit" class="btn btn-sm btn-outline-{% if item.is_completed %}secondary{% else %}success{% endif %}" title="Toggle completed">
+                                    <i class="bi bi-check2"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if meeting.agenda %}
+                <div class="border-top pt-2">
+                    <div class="fw-semibold text-muted mb-1">Additional Notes / Special Business</div>
+                    {{ meeting.agenda|linebreaks }}
+                </div>
+                {% elif not meeting.agenda_items.all %}
+                <p class="text-muted mb-0">No agenda recorded.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Minutes & Resolutions -->
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-text me-2 text-success"></i>Minutes &amp; Resolutions</h3>
+                {% if meeting.minutes_document %}
+                <a href="{{ meeting.minutes_document.url }}" target="_blank" class="btn btn-outline-primary btn-sm">Download Minutes</a>
+                {% endif %}
+            </div>
+            <div class="card-body small">
+                {% if meeting.minutes_summary %}
+                <div class="mb-3">{{ meeting.minutes_summary|linebreaks }}</div>
+                {% else %}
+                <p class="text-muted">Minutes have not been recorded yet.</p>
+                {% endif %}
+                {% if meeting.is_minutes_confirmed %}
+                <div class="alert alert-success py-2 mb-3">
+                    <i class="bi bi-patch-check-fill me-1"></i>
+                    Confirmed by <strong>{{ meeting.minutes_confirmed_by.display_name }}</strong> on {{ meeting.minutes_confirmed_at|date:"d M Y H:i" }}.
+                </div>
+                {% endif %}
+                {% if can_manage_meetings %}
+                <form method="post" action="{% url 'meetings:record_minutes' meeting.pk %}" enctype="multipart/form-data" class="border-top pt-3">
+                    {% csrf_token %}
+                    <div class="mb-2"><label class="form-label small mb-1">Minutes Summary</label>{{ minutes_form.minutes_summary }}</div>
+                    <div class="mb-2"><label class="form-label small mb-1">Signed Minutes PDF (optional)</label>{{ minutes_form.minutes_document }}</div>
+                    <button type="submit" class="btn btn-g10 btn-sm">Save Minutes &amp; Mark Held</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chief Whip Time-Keeper Roll Call & Automatic Constitutional Fines -->
+{% include "meetings/_attendance_panel.html" %}
+{% endblock %}

@@ -1,0 +1,40 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="{{ SYS_DEFAULT_THEME_ATTR|default:'light' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="{{ SYS.primary_color|default:'#0B1F4D' }}">
+    <title>Registration Received | {{ GROUP_NAME }}</title>
+    <link rel="icon" href="{{ SYS_FAVICON_URL }}">
+    <link href="{% static 'vendor/fonts/inter/inter.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/g10.min.css' %}" rel="stylesheet">
+    <style>
+        :root { --g10-navy: {{ SYS.primary_color|default:"#0B1F4D" }}; --g10-accent: {{ SYS.secondary_color|default:"#2563EB" }}; }
+    </style>
+</head>
+<body class="g10-login-page d-flex align-items-center justify-content-center p-3">
+<div class="card g10-card g10-login-card w-100 text-center" style="max-width: 480px;">
+    <div class="card-body p-4 p-md-5">
+        <img src="{{ SYS_LOGO_URL }}" alt="{{ GROUP_NAME }}" width="64" height="64" class="mb-3">
+        <div class="mb-3">
+            <span class="badge text-bg-warning text-dark px-3 py-2 fs-6">
+                <i class="bi bi-hourglass-split me-1"></i>Awaiting System Admin Approval
+            </span>
+        </div>
+        <h1 class="h4 fw-bold mb-2">Registration Received</h1>
+        <p class="text-muted small mb-4">
+            Thank you for registering with <strong>{{ GROUP_NAME }}</strong>. Your account is currently
+            <strong>awaiting approval by the System Admin</strong>. You will receive an email notification
+            once your account has been verified and activated.
+        </p>
+        <div class="d-grid">
+            <a href="{% url 'login' %}" class="btn btn-g10">Return to Sign In</a>
+        </div>
+    </div>
+</div>
+</body>
+</html>
+

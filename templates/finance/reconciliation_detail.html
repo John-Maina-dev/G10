@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ recon.reconciliation_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Bank Reconciliation Statement{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ recon.reconciliation_code }}</h2>
+                <span class="badge {% if recon.status == 'RECONCILED' %}text-bg-success{% else %}text-bg-warning text-dark{% endif %}">
+                    {{ recon.get_status_display }}
+                </span>
+            </div>
+            <div class="small text-muted">
+                {{ recon.bank_account.code }} {{ recon.bank_account.name }} &bull;
+                Statement Date: {{ recon.statement_date|date:"d M Y" }}
+                {% if recon.statement_reference %}&bull; Ref: {{ recon.statement_reference }}{% endif %}
+            </div>
+        </div>
+        <div class="d-flex gap-2 d-print-none">
+            <a href="{% url 'finance:reconciliation_list' %}" class="btn btn-outline-secondary btn-sm">All Reconciliations</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">Print Statement</button>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Reconciliation Summary</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">Bank Statement Closing Balance</td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ recon.statement_closing_balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td>Add: Deposits in Transit</td>
+                            <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ recon.deposits_in_transit_total|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unpresented Cheques / EFTs</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ recon.unpresented_cheques_total|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr class="table-light fw-bold">
+                            <td>Adjusted Bank Statement Balance</td>
+                            <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ recon.adjusted_bank_balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr class="fw-bold">
+                            <td>General Ledger Book Balance (as of {{ recon.statement_date|date:"d M Y" }})</td>
+                            <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ recon.book_balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr class="{% if recon.variance == 0 %}table-success{% else %}table-danger{% endif %} fw-bold">
+                            <td>Unreconciled Variance</td>
+                            <td class="text-end g10-money fs-6">{{ CURRENCY_SYMBOL }} {{ recon.variance|floatformat:2|intcomma }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Reconciling Items &amp; Bank Adjustments</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Description</th>
+                            <th>GL Entry</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in recon.items.all %}
+                        <tr>
+                            <td class="text-nowrap">{{ item.item_date|date:"d M Y" }}</td>
+                            <td><span class="badge text-bg-light border text-dark">{{ item.get_item_type_display }}</span></td>
+                            <td>{{ item.description }}</td>
+                            <td>{% if item.posted_journal_entry %}<code>{{ item.posted_journal_entry.entry_number }}</code>{% else %}&mdash;{% endif %}</td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ item.amount|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">No reconciling items added.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% if can_record_money %}
+    <div class="col-12 col-lg-5 d-print-none">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Add Timing Item or Post Bank Adjustment</h3>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Deposits in transit &amp; unpresented cheques adjust the bank balance; Bank Charges &amp; Bank Interest automatically post to the General Ledger!
+                </p>
+                <form method="post" action="{% url 'finance:reconciliation_add_item' recon.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2"><label class="form-label small fw-medium">Item Type</label>{{ item_form.item_type }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Date</label>{{ item_form.item_date }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Amount ({{ CURRENCY_CODE }})</label>{{ item_form.amount }}</div>
+                    <div class="mb-3"><label class="form-label small fw-medium">Description</label>{{ item_form.description }}</div>
+                    <button type="submit" class="btn btn-g10 btn-sm w-100">Add Reconciling Item</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

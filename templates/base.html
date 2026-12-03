@@ -1,0 +1,552 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="{{ SYS_DEFAULT_THEME_ATTR|default:'light' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="{{ GROUP_NAME }} ({{ GROUP_LOCATION }}) — Member shares, loans, welfare, investments, meetings, general ledger, and constitutional governance portal.">
+    <meta name="theme-color" content="{{ SYS.primary_color|default:'#0B1F4D' }}">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}{{ page_title|default:"Dashboard" }} | {{ GROUP_NAME }}{% endblock %}</title>
+    <link rel="icon" href="{{ SYS_FAVICON_URL }}">
+    <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+    <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+
+    <!-- Flash-free Light/Dark theme initializer (runs before first paint, respects System Settings default) -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem("g10-theme");
+                var sysDefault = "{{ SYS_DEFAULT_THEME_MODE|default:'auto' }}";
+                var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+                var resolved = saved || (sysDefault === "light" || sysDefault === "dark" ? sysDefault : (prefersDark ? "dark" : "light"));
+                document.documentElement.setAttribute("data-bs-theme", resolved);
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Vendored Assets Only — Zero External CDNs (cPanel / Offline Ready) -->
+    <link href="{% static 'vendor/fonts/inter/inter.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/g10.min.css' %}" rel="stylesheet">
+    <!-- Live Branding Tokens from System Settings (applied immediately without restart) -->
+    <style>
+        :root, [data-bs-theme="light"] {
+            --g10-navy-900: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-navy: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-primary: {{ SYS.primary_color|default:"#0B1F4D" }};
+            --g10-navy-600: {{ SYS.secondary_color|default:"#2563EB" }};
+            --g10-accent: {{ SYS.secondary_color|default:"#2563EB" }};
+            --bs-primary: {{ SYS.primary_color|default:"#0B1F4D" }};
+        }
+        {% if SYS.sidebar_style == "dark" %}
+        .g10-sidebar {
+            background: linear-gradient(180deg, #0F172A 0%, #090E1A 100%) !important;
+        }
+        {% elif SYS.sidebar_style == "light" %}
+        [data-bs-theme="light"] .g10-sidebar {
+            background: #FFFFFF !important;
+            color: #0F172A !important;
+            border-right: 1px solid #DCE4F0 !important;
+        }
+        [data-bs-theme="light"] .g10-sidebar .g10-brand a,
+        [data-bs-theme="light"] .g10-sidebar .nav-link {
+            color: #1E293B !important;
+        }
+        [data-bs-theme="light"] .g10-sidebar .text-white-50,
+        [data-bs-theme="light"] .g10-sidebar .g10-nav-section {
+            color: #64748B !important;
+        }
+        [data-bs-theme="light"] .g10-sidebar .nav-link:hover,
+        [data-bs-theme="light"] .g10-sidebar .nav-link.active {
+            background: rgba(11, 31, 77, 0.08) !important;
+            color: var(--g10-primary) !important;
+        }
+        {% endif %}
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+<a href="#g10MainContent" class="g10-skip-link">Skip to main content</a>
+<div class="g10-htmx-bar" aria-hidden="true"></div>
+
+<!-- Collapsible Role-Filtered Navy Sidebar (fixed on desktop >= lg, offcanvas drawer on mobile/tablet) -->
+<aside class="offcanvas-lg offcanvas-start g10-sidebar d-flex flex-column d-print-none"
+       tabindex="-1"
+       id="g10Sidebar"
+       aria-labelledby="g10SidebarLabel">
+
+    <div class="g10-brand d-flex align-items-center justify-content-between px-3 py-2">
+        <a href="{% url 'dashboard' %}" class="d-flex align-items-center gap-2 text-decoration-none text-white">
+            <img src="{{ SYS_LOGO_URL }}" alt="{{ GROUP_NAME }} Logo" class="g10-brand-logo" width="40" height="40" style="object-fit: contain;">
+            <div class="lh-sm g10-brand-text">
+                <div class="fw-bold small" id="g10SidebarLabel">{{ GROUP_NAME }}</div>
+                <small class="text-white-50" style="font-size: 0.72rem;">{{ GROUP_LOCATION }}</small>
+            </div>
+        </a>
+        <button type="button"
+                class="btn-close btn-close-white d-lg-none"
+                data-bs-dismiss="offcanvas"
+                data-bs-target="#g10Sidebar"
+                aria-label="Close navigation"></button>
+    </div>
+
+    <nav class="flex-grow-1 overflow-y-auto py-2" aria-label="Primary navigation">
+        <div class="g10-nav-section">Overview</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}"
+                   href="{% url 'dashboard' %}" title="Dashboard">
+                    <i class="bi bi-speedometer2"></i>
+                    <span>Dashboard</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="g10-nav-section">Members &amp; Contributions</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'members' %}active{% endif %}"
+                   href="{% url 'members:list' %}" title="Members & Next of Kin">
+                    <i class="bi bi-people"></i>
+                    <span>Members</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'contributions' %}active{% endif %}"
+                   href="{% url 'contributions:overview' %}" title="Shares & Contributions">
+                    <i class="bi bi-piggy-bank"></i>
+                    <span>Contributions</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="g10-nav-section">Loans, Welfare &amp; Investments</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'loans' %}active{% endif %}"
+                   href="{% url 'loans:list' %}" title="Loans & Collateral">
+                    <i class="bi bi-cash-coin"></i>
+                    <span>Loans</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'welfare' %}active{% endif %}"
+                   href="{% url 'welfare:dashboard' %}" title="Welfare & Claims">
+                    <i class="bi bi-heart-pulse"></i>
+                    <span>Welfare</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'investments' %}active{% endif %}"
+                   href="{% url 'investments:dashboard' %}" title="Investments & Projects">
+                    <i class="bi bi-building"></i>
+                    <span>Investments</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="g10-nav-section">Meetings &amp; Finance</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'meetings' %}active{% endif %}"
+                   href="{% url 'meetings:list' %}" title="Meetings & AGM">
+                    <i class="bi bi-calendar-event"></i>
+                    <span>Meetings</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'fines' %}active{% endif %}"
+                   href="{% url 'finance:fine_list' %}" title="Fines Register">
+                    <i class="bi bi-exclamation-diamond"></i>
+                    <span>Fines</span>
+                </a>
+            </li>
+            {% if can_view_discipline %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'discipline' %}active{% endif %}"
+                   href="{% url 'finance:discipline_dashboard' %}" title="Discipline & AGM Flags">
+                    <i class="bi bi-hammer"></i>
+                    <span>Discipline</span>
+                </a>
+            </li>
+            {% endif %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'dividends' %}active{% endif %}"
+                   href="{% url 'finance:dividend_list' %}" title="Annual Dividends">
+                    <i class="bi bi-award"></i>
+                    <span>Dividends</span>
+                </a>
+            </li>
+            {% if can_view_banking %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'banking' %}active{% endif %}"
+                   href="{% if can_view_all_statements %}{% url 'finance:banking_dashboard' %}{% else %}{% url 'finance:voucher_list' %}{% endif %}"
+                   title="Finance, Banking & General Ledger">
+                    <i class="bi bi-bank"></i>
+                    <span>Finance &amp; Banking</span>
+                </a>
+            </li>
+            {% endif %}
+        </ul>
+
+        <div class="g10-nav-section">Governance &amp; Reports</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'governance' %}active{% endif %}"
+                   href="{% url 'governance:dashboard' %}" title="Governance, Elections & Audits">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Governance</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'constitution' %}active{% endif %}"
+                   href="{% url 'core:constitution_list' %}" title="Constitution Rules">
+                    <i class="bi bi-book"></i>
+                    <span>Constitution</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'reports' %}active{% endif %}"
+                   href="{% url 'reports:hub' %}" title="Reports & Exports">
+                    <i class="bi bi-file-earmark-bar-graph"></i>
+                    <span>Reports</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="g10-nav-section">Account &amp; Security</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}"
+                   href="{% url 'accounts:profile' %}" title="My Account & Role">
+                    <i class="bi bi-person-badge"></i>
+                    <span>My Account</span>
+                </a>
+            </li>
+            {% if can_manage_users %}
+            <li class="nav-item">
+                <a class="nav-link d-flex align-items-center justify-content-between {% if active_nav == 'pending_approvals' %}active{% endif %}"
+                   href="{% url 'accounts:pending_approvals' %}" title="Pending Account Approvals">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-person-check"></i>
+                        <span>Pending Approvals</span>
+                    </span>
+                    {% if pending_approvals_count %}
+                    <span class="badge rounded-pill bg-danger ms-1">{{ pending_approvals_count }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'users' %}active{% endif %}"
+                   href="{% url 'accounts:user_list' %}" title="Users & Roles">
+                    <i class="bi bi-people-fill"></i>
+                    <span>Users &amp; Roles</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'system_settings' %}active{% endif %}"
+                   href="{% url 'system_settings:hub' %}" title="System Settings">
+                    <i class="bi bi-gear-fill"></i>
+                    <span>System Settings</span>
+                </a>
+            </li>
+            {% endif %}
+            {% if can_view_audit_log %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'audit_log' %}active{% endif %}"
+                   href="{% url 'core:audit_log' %}" title="Security Audit Log">
+                    <i class="bi bi-shield-lock"></i>
+                    <span>Audit Log</span>
+                </a>
+            </li>
+            {% endif %}
+            {% if user.is_staff %}
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'admin:index' %}" title="Django Admin">
+                    <i class="bi bi-sliders"></i>
+                    <span>Django Admin</span>
+                </a>
+            </li>
+            {% endif %}
+        </ul>
+    </nav>
+
+    <div class="px-3 py-3 border-top border-white border-opacity-10 small text-white-50 g10-sidebar-footer-text">
+        <div>Est. {{ GROUP_FORMATION_DATE }}</div>
+        <div>Currency: {{ CURRENCY_CODE }} ({{ CURRENCY_SYMBOL }})</div>
+    </div>
+</aside>
+
+<!-- Main Workspace Wrapper -->
+<div class="g10-main-wrapper d-flex flex-column min-vh-100">
+
+    <!-- Sticky Top Navigation Bar -->
+    <header class="navbar navbar-expand g10-topbar sticky-top px-3 px-lg-4 d-print-none">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <button class="btn btn-light border btn-sm d-lg-none"
+                    type="button"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#g10Sidebar"
+                    aria-controls="g10Sidebar"
+                    aria-label="Open navigation menu">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+            <button class="btn btn-light border btn-sm d-none d-lg-inline-flex"
+                    type="button"
+                    data-g10-sidebar-collapse
+                    aria-expanded="true"
+                    aria-label="Collapse or expand sidebar"
+                    title="Toggle sidebar width">
+                <i class="bi bi-layout-sidebar-inset"></i>
+            </button>
+            <img src="{{ SYS_LOGO_URL }}" alt="" class="d-lg-none flex-shrink-0" width="28" height="28" style="object-fit: contain;">
+            <span class="navbar-brand mb-0 h6 fw-semibold text-dark text-truncate">
+                {% block page_heading %}{{ page_title|default:"Dashboard" }}{% endblock %}
+            </span>
+        </div>
+
+        <div class="ms-auto d-flex align-items-center gap-2 flex-shrink-0">
+            {% if user.is_authenticated %}
+            <!-- HTMX Global Live Search -->
+            <div class="g10-global-search d-none d-md-block">
+                <i class="bi bi-search g10-search-icon" aria-hidden="true"></i>
+                <input type="search"
+                       name="q"
+                       class="form-control form-control-sm"
+                       placeholder="Search members, loans, meetings..."
+                       aria-label="Global search"
+                       autocomplete="off"
+                       hx-get="{% url 'global_search' %}"
+                       hx-trigger="keyup changed delay:280ms, search"
+                       hx-target="#g10GlobalSearchResults"
+                       hx-swap="innerHTML">
+                <div id="g10GlobalSearchResults" class="g10-search-results" role="region" aria-label="Search results"></div>
+            </div>
+            {% endif %}
+
+            <!-- Light / Dark Theme Switcher -->
+            <button class="btn btn-light border btn-sm g10-theme-btn"
+                    type="button"
+                    data-g10-theme-toggle
+                    aria-label="Toggle light or dark theme"
+                    aria-pressed="false"
+                    title="Switch Light / Dark Theme (Alt+T)">
+                <i class="bi bi-moon-stars-fill" data-g10-theme-icon></i>
+            </button>
+
+            {% if user.is_authenticated %}
+            <!-- HTMX Notifications Bell Dropdown -->
+            <div class="dropdown" id="g10NotifWrapper">
+                <button class="btn btn-light border btn-sm position-relative g10-theme-btn"
+                        type="button"
+                        id="notifDropdown"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false"
+                        aria-label="Notifications"
+                        hx-get="{% url 'core:notifications_dropdown' %}"
+                        hx-target="#g10NotifDropdownBody"
+                        hx-trigger="click once">
+                    <i class="bi bi-bell fs-6"></i>
+                    {% if unread_notifications_count %}
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="g10NotifBadge">
+                        {{ unread_notifications_count }}
+                    </span>
+                    {% endif %}
+                </button>
+                <div class="dropdown-menu dropdown-menu-end shadow-sm p-0 g10-notif-menu" aria-labelledby="notifDropdown">
+                    <div id="g10NotifDropdownBody">
+                        {% include "partials/notifications_dropdown.html" %}
+                    </div>
+                </div>
+            </div>
+
+            <span class="badge text-bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 d-none d-xl-inline-block py-2 px-2">
+                {{ user.get_role_display }}
+            </span>
+
+            <!-- Profile Menu -->
+            <div class="dropdown">
+                <button class="btn btn-light border btn-sm dropdown-toggle d-flex align-items-center gap-2 py-1 px-2"
+                        type="button"
+                        id="userMenuDropdown"
+                        data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                    <i class="bi bi-person-circle fs-5 text-primary"></i>
+                    <span class="d-none d-md-inline fw-medium small">
+                        {{ user.display_name }}
+                    </span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="userMenuDropdown">
+                    <li>
+                        <div class="dropdown-item-text small text-muted">
+                            <div class="fw-semibold text-dark">{{ user.display_name }}</div>
+                            <div>{{ user.email }}</div>
+                            <span class="badge text-bg-primary mt-1">{{ user.get_role_display }}</span>
+                        </div>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item" href="{% url 'accounts:profile' %}">
+                            <i class="bi bi-person-badge me-2"></i>My Account &amp; Role
+                        </a>
+                    </li>
+                    {% if current_member_profile %}
+                    <li>
+                        <a class="dropdown-item" href="{% url 'members:detail' current_member_profile.pk %}">
+                            <i class="bi bi-person-vcard me-2"></i>My Member Profile
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item" href="{% url 'members:statement' current_member_profile.pk %}">
+                            <i class="bi bi-file-earmark-text me-2"></i>My Statement
+                        </a>
+                    </li>
+                    {% endif %}
+                    {% if user.is_staff %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item" href="{% url 'admin:index' %}">
+                            <i class="bi bi-sliders me-2"></i>Django Admin
+                        </a>
+                    </li>
+                    {% endif %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form method="post" action="{% url 'logout' %}" class="m-0">
+                            {% csrf_token %}
+                            <button type="submit" class="dropdown-item text-danger">
+                                <i class="bi bi-box-arrow-right me-2"></i>Sign Out
+                            </button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+    </header>
+
+    <!-- Page Body -->
+    <main id="g10MainContent" class="flex-grow-1 p-3 p-lg-4" tabindex="-1">
+        <!-- Print-Only Branded Letterhead -->
+        <div class="g10-print-letterhead">
+            <div class="d-flex align-items-center gap-3">
+                <img src="{{ SYS_LOGO_URL }}" alt="{{ GROUP_NAME }}" width="52" height="52" style="object-fit: contain;">
+                <div>
+                    <div class="fw-bold fs-5 text-uppercase" style="color: {{ SYS.primary_color|default:'#0B1F4D' }};">{{ GROUP_NAME }}</div>
+                    <div class="small text-muted">{{ GROUP_LOCATION }}{% if SYS.postal_address %} &bull; {{ SYS.postal_address }}{% endif %} &bull; Est. {{ GROUP_FORMATION_DATE }} &bull; {% if SYS %}{{ SYS.main_bank_name }} {{ SYS.main_bank_branch }}{% else %}{{ CONSTITUTION.BANK_ACCOUNT_INSTITUTION }}{% endif %}</div>
+                </div>
+            </div>
+            <div class="text-end small text-muted">
+                <div class="fw-semibold text-dark">{{ page_title|default:"Official Record" }}</div>
+                <div>Currency: {{ CURRENCY_CODE }} ({{ CURRENCY_SYMBOL }})</div>
+            </div>
+        </div>
+
+        <!-- Automatic Breadcrumbs on Every Page -->
+        {% if active_nav != 'dashboard' %}
+        <nav aria-label="Breadcrumb" class="g10-breadcrumb-bar d-print-none">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item">
+                    <a href="{% url 'dashboard' %}" class="text-decoration-none"><i class="bi bi-house-door me-1"></i>Home</a>
+                </li>
+                {% block breadcrumbs %}
+                {% if active_nav %}
+                <li class="breadcrumb-item text-capitalize text-muted">{{ active_nav|cut:"_" }}</li>
+                {% endif %}
+                <li class="breadcrumb-item active fw-medium" aria-current="page">{{ page_title|default:"Current Page" }}</li>
+                {% endblock %}
+            </ol>
+        </nav>
+        {% endif %}
+
+        <!-- Inline Accessible Alert Fallback (for screen readers & print visibility) -->
+        {% if messages %}
+        <div class="mb-3 d-print-none">
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="g10-footer py-3 px-3 px-lg-4 small d-print-none">
+        <div class="d-flex flex-column flex-sm-row justify-content-between gap-2">
+            <span>&copy; {{ GROUP_NAME }} &mdash; {{ GROUP_LOCATION }}{% if SYS.postal_address %} &bull; {{ SYS.postal_address }}{% endif %} (Formed {{ GROUP_FORMATION_DATE }})</span>
+            <span>{% if SYS.report_footer_text %}{{ SYS.report_footer_text }} &bull; {% endif %}Currency: {{ CURRENCY_CODE }}</span>
+        </div>
+    </footer>
+</div>
+
+<!-- Mobile Bottom Navigation Bar (Phones & Small Tablets < 992px) -->
+{% if user.is_authenticated %}
+<nav class="g10-bottom-nav d-lg-none d-print-none" aria-label="Mobile quick navigation">
+    <a href="{% url 'dashboard' %}" class="g10-bottom-nav-item {% if active_nav == 'dashboard' %}active{% endif %}">
+        <i class="bi bi-speedometer2"></i><span>Home</span>
+    </a>
+    <a href="{% url 'members:list' %}" class="g10-bottom-nav-item {% if active_nav == 'members' %}active{% endif %}">
+        <i class="bi bi-people"></i><span>Members</span>
+    </a>
+    <a href="{% url 'loans:list' %}" class="g10-bottom-nav-item {% if active_nav == 'loans' %}active{% endif %}">
+        <i class="bi bi-cash-coin"></i><span>Loans</span>
+    </a>
+    <a href="{% url 'meetings:list' %}" class="g10-bottom-nav-item {% if active_nav == 'meetings' %}active{% endif %}">
+        <i class="bi bi-calendar-event"></i><span>Meetings</span>
+    </a>
+    <button type="button" class="g10-bottom-nav-item" data-bs-toggle="offcanvas" data-bs-target="#g10Sidebar" aria-controls="g10Sidebar">
+        <i class="bi bi-grid"></i><span>Menu</span>
+    </button>
+</nav>
+{% endif %}
+
+<!-- Toast Notification Stack -->
+<div class="toast-container position-fixed top-0 end-0 p-3 d-print-none" id="g10ToastContainer" style="z-index: 1090; margin-top: 56px;">
+    {% for message in messages %}
+    <div class="toast align-items-center border-0 shadow-sm text-bg-{% if 'error' in message.tags or 'danger' in message.tags %}danger{% elif 'success' in message.tags %}success{% elif 'warning' in message.tags %}warning{% else %}primary{% endif %}"
+         role="status" aria-live="polite" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body small fw-medium">{{ message }}</div>
+            <button type="button" class="btn-close {% if 'warning' not in message.tags %}btn-close-white{% endif %} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Accessible Confirmation Dialog Modal (for destructive actions via `data-g10-confirm`) -->
+<div class="modal fade d-print-none" id="g10ConfirmModal" tabindex="-1" aria-labelledby="g10ConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0">
+                <h2 class="modal-title h6 fw-bold" id="g10ConfirmTitle"><i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Confirm Action</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small text-muted" id="g10ConfirmMessage">Are you sure you want to continue?</div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="g10ConfirmOkBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Reusable Inline HTMX Modal Shell -->
+<div class="modal fade d-print-none" id="g10Modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content" id="g10ModalContent"></div>
+    </div>
+</div>
+
+<!-- Vendored JS Bundle (Bootstrap 5.3 + HTMX 2 + G-10 UI Helpers) — Zero CDNs -->
+<script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+<script src="{% static 'vendor/htmx/htmx.min.js' %}"></script>
+<script src="{% static 'js/g10.min.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

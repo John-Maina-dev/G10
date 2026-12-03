@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Submit Welfare Claim | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Submit Welfare Claim{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-clipboard2-plus text-danger me-2"></i>New Constitutional Welfare Claim
+                </h2>
+                <a href="{% url 'welfare:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.member.id_for_label }}">Group Member</label>
+                            {{ form.member }}
+                            {% if form.member.errors %}<div class="text-danger small mt-1">{{ form.member.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.event_type.id_for_label }}">Welfare Event Category</label>
+                            {{ form.event_type }}
+                            {% if form.event_type.errors %}<div class="text-danger small mt-1">{{ form.event_type.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.beneficiary_name.id_for_label }}">Beneficiary / Recipient Name</label>
+                            {{ form.beneficiary_name }}
+                            {% if form.beneficiary_name.errors %}<div class="text-danger small mt-1">{{ form.beneficiary_name.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.beneficiary_relationship.id_for_label }}">Relationship</label>
+                            {{ form.beneficiary_relationship }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.event_date.id_for_label }}">Event / Admission Date</label>
+                            {{ form.event_date }}
+                            {% if form.event_date.errors %}<div class="text-danger small mt-1">{{ form.event_date.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.hospital_or_facility.id_for_label }}">{{ form.hospital_or_facility.label }}</label>
+                            {{ form.hospital_or_facility }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.supporting_document.id_for_label }}">Supporting Document</label>
+                            {{ form.supporting_document }}
+                            <div class="form-text">{{ form.supporting_document.help_text }}</div>
+                        </div>
+                        {% if form.interim_committee %}
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.interim_committee.id_for_label }}">
+                                Assign Interim Welfare Committee (Chairperson)
+                            </label>
+                            {{ form.interim_committee }}
+                        </div>
+                        {% endif %}
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.description.id_for_label }}">Event Details &amp; Verification Summary</label>
+                            {{ form.description }}
+                            {% if form.description.errors %}<div class="text-danger small mt-1">{{ form.description.errors }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="alert alert-warning small mt-4 mb-0">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        <strong>Constitutional Refund Rule:</strong> All welfare money advanced is strictly refundable
+                        to the group through the Treasurer.
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'welfare:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">
+                            <i class="bi bi-send me-1"></i>Submit Welfare Claim
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-check me-2 text-success"></i>Constitutional Entitlements</h3>
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for rate in benefit_rates %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>{{ rate.label }}</span>
+                    <span class="fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ rate.amount|floatformat:2|intcomma }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

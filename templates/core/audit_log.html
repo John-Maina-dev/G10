@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Immutable Audit Log | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Immutable System Audit Log (SHA-256 Hash-Chained){% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-shield-lock text-success me-2"></i>Immutable Audit Trail of Sensitive Actions
+            </h2>
+            <p class="small text-muted mb-0">
+                Append-only, tamper-evident log covering authentication, role changes, confidential Next of Kin access, money recording, loans, signatories, and governance votes.
+            </p>
+        </div>
+        <div>
+            {% if chain_status.is_valid %}
+            <span class="badge text-bg-success py-2 px-3">
+                <i class="bi bi-patch-check-fill me-1"></i>Hash Chain Verified ({{ chain_status.checked_count }} entries intact)
+            </span>
+            {% else %}
+            <span class="badge text-bg-danger py-2 px-3">
+                <i class="bi bi-exclamation-octagon-fill me-1"></i>CHAIN TAMPER ALERT ({{ chain_status.broken_ids|length }} broken)
+            </span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Category</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="">All Categories</option>
+                    {% for val, label in category_choices %}
+                    <option value="{{ val }}" {% if current_category == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small mb-1">Search actor, action, or summary</label>
+                <input type="text" name="q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="e.g., NOK, LOGIN_FAILED, ROLE, VOUCHER...">
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'core:audit_log' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Seq</th>
+                    <th>Timestamp</th>
+                    <th>Category</th>
+                    <th>Action</th>
+                    <th>Actor &amp; Role</th>
+                    <th>IP</th>
+                    <th>Summary</th>
+                    <th>SHA-256</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in entries %}
+                <tr>
+                    <td><code>#{{ e.sequence_number }}</code></td>
+                    <td class="text-nowrap">{{ e.timestamp|date:"d M Y H:i:s" }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ e.get_category_display }}</span></td>
+                    <td><code>{{ e.action }}</code></td>
+                    <td>
+                        <div class="fw-medium">{{ e.actor_email }}</div>
+                        <div class="text-muted">{{ e.actor_role }}</div>
+                    </td>
+                    <td><code>{{ e.ip_address|default:"—" }}</code></td>
+                    <td>{{ e.summary }}</td>
+                    <td><code title="{{ e.entry_hash }}">{{ e.entry_hash|slice:":12" }}…</code></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No audit log entries match your filters.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

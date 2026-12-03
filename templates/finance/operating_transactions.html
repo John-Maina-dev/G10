@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Operating Income &amp; Expenses | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}General Operating Income &amp; Expenses{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center">
+        <div>
+            <h2 class="h4 fw-bold mb-1"><i class="bi bi-receipt text-success me-2"></i>Operating Income &amp; Expenses</h2>
+            <p class="small text-muted mb-0">Record bank interest, grants, meeting/AGM costs, bank charges, and legal/audit fees directly to the General Ledger.</p>
+        </div>
+        <a href="{% url 'finance:banking_dashboard' %}" class="btn btn-outline-secondary btn-sm">Banking &amp; GL</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    {% if can_record_money %}
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Record Entry (Treasurer)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-2"><label class="form-label small fw-medium">Type</label>{{ form.transaction_type }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Date</label>{{ form.transaction_date }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Amount ({{ CURRENCY_CODE }})</label>{{ form.amount }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Bank Account</label>{{ form.bank_account }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">{{ form.category_account.label }}</label>{{ form.category_account }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Counterparty</label>{{ form.counterparty }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Payment Method</label>{{ form.payment_method }}</div>
+                    <div class="mb-2"><label class="form-label small fw-medium">Reference</label>{{ form.payment_reference }}</div>
+                    <div class="mb-3"><label class="form-label small fw-medium">Description</label>{{ form.description }}</div>
+                    <button type="submit" class="btn btn-g10 btn-sm w-100">Post to General Ledger</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-12 {% if can_record_money %}col-lg-8{% endif %}">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Recorded Operating Entries</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Code</th>
+                            <th>Date</th>
+                            <th>Category</th>
+                            <th>Counterparty / Description</th>
+                            <th>GL Journal</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in transactions %}
+                        <tr>
+                            <td><code>{{ tx.transaction_code }}</code></td>
+                            <td class="text-nowrap">{{ tx.transaction_date|date:"d M Y" }}</td>
+                            <td>
+                                <span class="badge {% if tx.transaction_type == 'INCOME' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ tx.get_transaction_type_display }}</span>
+                                <div class="text-muted">{{ tx.category_account.code }} {{ tx.category_account.name }}</div>
+                            </td>
+                            <td>
+                                <div class="fw-medium">{{ tx.counterparty }}</div>
+                                <div class="text-muted">{{ tx.description }}</div>
+                            </td>
+                            <td>{% if tx.journal_entry %}<code>{{ tx.journal_entry.entry_number }}</code>{% endif %}</td>
+                            <td class="text-end g10-money fw-semibold {% if tx.transaction_type == 'INCOME' %}text-success{% else %}text-danger{% endif %}">
+                                {{ CURRENCY_SYMBOL }} {{ tx.amount|floatformat:2|intcomma }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No operating income or expense transactions recorded yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

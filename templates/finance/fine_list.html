@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Constitutional Fines | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Constitutional Fines Register{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Fines &amp; Penalties (Live Constitution Rates)</h2>
+        <p class="text-muted small mb-0">
+            Raised exclusively by the <strong>Chief Whip</strong>; collected exclusively by the <strong>Treasurer</strong>.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if can_view_all %}
+        <a href="{% url 'finance:discipline_dashboard' %}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-gavel me-1"></i>Discipline &amp; AGM Flags
+        </a>
+        {% endif %}
+        {% if can_raise_fines %}
+        <a href="{% url 'finance:fine_raise' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Raise Fine (Chief Whip)
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Live Constitutional Fine Rates Strip -->
+<div class="row g-2 mb-4">
+    {% for rate in fine_rates %}
+    <div class="col-6 col-md-4 col-xl">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body py-2 px-3">
+                <div class="text-muted small text-truncate">{{ rate.label }}</div>
+                <div class="fw-bold text-success g10-money">{{ CURRENCY_SYMBOL }} {{ rate.amount|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if can_view_all and group_fines %}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100"><div class="card-body py-3">
+            <div class="text-muted small">Total Raised</div>
+            <div class="h5 fw-bold g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ group_fines.total_raised|floatformat:2|intcomma }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100"><div class="card-body py-3">
+            <div class="text-muted small">Collected (Dividend Pool)</div>
+            <div class="h5 fw-bold text-success g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ group_fines.total_collected|floatformat:2|intcomma }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100"><div class="card-body py-3">
+            <div class="text-muted small">Unpaid Balance</div>
+            <div class="h5 fw-bold text-danger g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ group_fines.total_unpaid|floatformat:2|intcomma }}</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100"><div class="card-body py-3">
+            <div class="text-muted small">Open Unpaid Fines</div>
+            <div class="h5 fw-bold mb-0">{{ group_fines.unpaid_count }}</div>
+        </div></div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Filter Bar -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-4">
+                <input type="text" name="q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="Fine no., member name/no., or meeting...">
+            </div>
+            <div class="col-6 col-md-3">
+                <select name="fine_type" class="form-select form-select-sm">
+                    <option value="">All Fine Types</option>
+                    {% for val, lbl in fine_type_choices %}
+                    <option value="{{ val }}" {% if current_fine_type == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    {% for val, lbl in status_choices %}
+                    <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'finance:fine_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Fines Table -->
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Fine No.</th>
+                    <th>Member</th>
+                    <th>Type &amp; Reference</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">Balance</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fine in fines %}
+                <tr>
+                    <td>
+                        <a href="{% url 'finance:fine_detail' fine.pk %}" class="fw-semibold text-decoration-none">{{ fine.fine_number }}</a>
+                        <div class="text-muted">{{ fine.incident_date|date:"d M Y" }}</div>
+                    </td>
+                    <td>
+                        <div class="fw-medium">{{ fine.member.full_name }}</div>
+                        <div class="text-muted">{{ fine.member.member_number }}</div>
+                    </td>
+                    <td>
+                        <div>{{ fine.get_fine_type_display }}</div>
+                        {% if fine.meeting_reference %}<div class="text-muted">{{ fine.meeting_reference }}</div>{% endif %}
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ fine.amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if fine.balance_outstanding > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ fine.balance_outstanding|floatformat:2|intcomma }}
+                    </td>
+                    <td><span class="badge text-bg-{{ fine.status_badge_class }}">{{ fine.get_status_display }}</span></td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'finance:fine_detail' fine.pk %}" class="btn btn-outline-secondary btn-sm">View</a>
+                        {% if can_record_money and fine.balance_outstanding > 0 %}
+                        <a href="{% url 'finance:fine_collect' fine.pk %}" class="btn btn-g10 btn-sm">Collect</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-5">No constitutional fines recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

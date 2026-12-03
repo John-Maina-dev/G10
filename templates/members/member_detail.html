@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ member.full_name }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Member Profile{% endblock %}
+
+{% block content %}
+<!-- Top Header Card -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            {% if member.avatar_url %}
+            <img src="{{ member.avatar_url }}" alt="{{ member.full_name }}" class="g10-avatar-lg" width="76" height="76" loading="lazy" decoding="async">
+            {% else %}
+            <span class="g10-avatar-lg g10-avatar-placeholder fs-3">{{ member.full_name|slice:":2" }}</span>
+            {% endif %}
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h2 class="h4 fw-bold mb-0">{{ member.full_name }}</h2>
+                    <span class="badge text-bg-{{ member.status_badge_class }}">
+                        {{ member.get_status_display }}
+                    </span>
+                </div>
+                <div class="text-muted small">
+                    <strong>{{ member.member_number }}</strong> &bull;
+                    {{ member.get_membership_type_display }} &bull;
+                    Joined {{ member.date_joined|date:"d M Y" }}
+                </div>
+                {% if member.user %}
+                <div class="small mt-1">
+                    <span class="badge text-bg-light border text-dark">
+                        <i class="bi bi-shield-check text-success me-1"></i>
+                        Login Role: {{ member.user.get_role_display }}
+                    </span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'members:list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>All Members
+            </a>
+            {% if can_view_statement %}
+            <a href="{% url 'contributions:member_ledger' member.pk %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-journal-text me-1"></i>Ledger
+            </a>
+            <a href="{% url 'loans:member_statement' member.pk %}" class="btn btn-outline-info btn-sm text-dark">
+                <i class="bi bi-cash-coin me-1"></i>Loans
+            </a>
+            <a href="{% url 'members:statement' member.pk %}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-file-earmark-text me-1"></i>Statement
+            </a>
+            {% endif %}
+            {% if can_enact_governance_votes and member.status == 'ACTIVE' %}
+            <a href="{% url 'governance:certificate_create' %}?member={{ member.pk }}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-patch-check me-1"></i>Certificate
+            </a>
+            {% endif %}
+            {% if can_manage_members %}
+            <a href="{% url 'members:update' member.pk %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-pencil me-1"></i>Edit Member
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Personal & Contact Info -->
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-person-vcard me-2 text-success"></i>Personal &amp; Membership Details
+                </h3>
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-0 gy-2">
+                    <dt class="col-5 col-sm-4 text-muted">Member Number</dt>
+                    <dd class="col-7 col-sm-8 mb-0 fw-semibold">{{ member.member_number }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Full Name</dt>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.full_name }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">National ID</dt>
+                    <dd class="col-7 col-sm-8 mb-0">
+                        {% if can_view_id_number %}
+                        <code>{{ displayed_id_number }}</code>
+                        {% else %}
+                        <span class="text-muted">
+                            <i class="bi bi-lock-fill text-warning me-1"></i>{{ displayed_id_number }}
+                            <span class="badge text-bg-light border text-muted ms-1">Protected PII</span>
+                        </span>
+                        {% endif %}
+                    </dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Phone Number</dt>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.phone }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Email Address</dt>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.email }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Date Joined</dt>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.date_joined|date:"d F Y" }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Category</dt>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.get_membership_type_display }}</dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Entry Share Rule</dt>
+                    <dd class="col-7 col-sm-8 mb-0 g10-money">
+                        {{ CURRENCY_SYMBOL }} {{ member.entry_share_required|floatformat:2|intcomma }}
+                        {% if member.is_founding %}
+                        (within {{ member.entry_share_payment_months }} months of formation)
+                        {% else %}
+                        ({{ CURRENCY_SYMBOL }} {{ member.joining_deposit_required|floatformat:2|intcomma }} deposit +
+                        {{ CURRENCY_SYMBOL }} {{ member.joining_balance_required|floatformat:2|intcomma }} within {{ member.entry_share_payment_months }} months)
+                        {% endif %}
+                    </dd>
+
+                    <dt class="col-5 col-sm-4 text-muted">Monthly Obligations</dt>
+                    <dd class="col-7 col-sm-8 mb-0 g10-money">
+                        Shares: {{ CURRENCY_SYMBOL }} {{ member.monthly_share_required|floatformat:2|intcomma }} &bull;
+                        Welfare: {{ CURRENCY_SYMBOL }} {{ member.monthly_welfare_required|floatformat:2|intcomma }}
+                    </dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <!-- Specimen Signature Card -->
+    <div class="col-12 col-lg-5">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-pen me-2 text-success"></i>Specimen Signature
+                </h3>
+            </div>
+            <div class="card-body d-flex flex-column justify-content-between">
+                <div class="g10-signature-box mb-3">
+                    {% if member.signature %}
+                    <img src="{{ member.signature.url }}" alt="Specimen signature of {{ member.full_name }}">
+                    {% else %}
+                    <span class="text-muted small">
+                        <i class="bi bi-image me-1"></i>No specimen signature uploaded yet.
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="small text-muted border-top pt-2">
+                    <div>Created: {{ member.created_at|date:"d M Y, H:i" }}</div>
+                    <div>Last Updated: {{ member.updated_at|date:"d M Y, H:i" }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confidential Next of Kin Section (Strictly Secretary & Own Member Only) -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h3 class="h6 fw-bold mb-0">
+                <i class="bi bi-lock-fill me-1 text-warning"></i>Confidential Next of Kin &amp; Trustee
+            </h3>
+            <span class="badge text-bg-warning bg-opacity-25 text-dark">Secretary &amp; Member Only</span>
+        </div>
+        {% if can_manage_next_of_kin %}
+        <a href="{% url 'members:nok_create' member.pk %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Add Next of Kin
+        </a>
+        {% endif %}
+    </div>
+
+    {% if can_view_next_of_kin %}
+    <div class="card-body p-0">
+        {% if next_of_kin_list %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>Full Name</th>
+                        <th>Relationship</th>
+                        <th>ID / Passport</th>
+                        <th>Phone &amp; Email</th>
+                        <th class="text-end">Allocation %</th>
+                        <th>Flags</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for nominee in next_of_kin_list %}
+                    <tr>
+                        <td class="fw-semibold">{{ nominee.full_name }}</td>
+                        <td>{{ nominee.get_relationship_display }}</td>
+                        <td>{{ nominee.id_number|default:"—" }}</td>
+                        <td>
+                            <div>{{ nominee.phone }}</div>
+                            {% if nominee.email %}<div class="text-muted">{{ nominee.email }}</div>{% endif %}
+                        </td>
+                        <td class="text-end g10-money fw-semibold">{{ nominee.allocation_percentage }}%</td>
+                        <td>
+                            {% if nominee.is_primary %}
+                            <span class="badge text-bg-success bg-opacity-10 text-success">Primary</span>
+                            {% endif %}
+                            {% if nominee.is_trustee %}
+                            <span class="badge text-bg-info bg-opacity-10 text-info">Trustee</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if can_manage_next_of_kin %}
+                            <a href="{% url 'members:nok_update' member.pk nominee.pk %}" class="btn btn-outline-secondary btn-sm">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <a href="{% url 'members:nok_delete' member.pk nominee.pk %}" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-trash"></i>
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <th colspan="4" class="text-end">Total Allocated:</th>
+                        <th class="text-end g10-money">{{ total_nok_allocation }}%</th>
+                        <th colspan="2"></th>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-4 text-center text-muted small">
+            No Next of Kin nominations have been filed with the Secretary yet.
+        </div>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="card-body">
+        <div class="alert alert-light border d-flex align-items-center gap-2 mb-0 small">
+            <i class="bi bi-shield-lock-fill text-warning fs-5"></i>
+            <div>
+                <strong>Confidential Information:</strong> Under the G-10 constitution, Next of Kin
+                nominations are held confidentially with the <strong>Secretary</strong> and are
+                accessible exclusively to the Secretary and the member themselves.
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+

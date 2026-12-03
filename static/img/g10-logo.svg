@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="G-10 Self Help Group Official Logo">
+  <defs>
+    <linearGradient id="g10NavyBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#193C82"/>
+      <stop offset="55%" stop-color="#0B1F4D"/>
+      <stop offset="100%" stop-color="#061230"/>
+    </linearGradient>
+    <linearGradient id="g10Silver" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#DCE8FF"/>
+      <stop offset="100%" stop-color="#93B4F5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Heraldic Navy Shield with Crisp White Border -->
+  <path d="M60 6 L106 20 V58 C106 86 86 105 60 114 C34 105 14 86 14 58 V20 Z"
+        fill="url(#g10NavyBg)" stroke="url(#g10Silver)" stroke-width="4.5" stroke-linejoin="round"/>
+
+  <!-- Inner White Hairline Accent -->
+  <path d="M60 13 L99 25 V57 C99 81 82 98 60 106 C38 98 21 81 21 57 V25 Z"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.2"/>
+
+  <!-- 10 White Unity Stars representing the 10 constitutional members of G-10 -->
+  <g fill="#FFFFFF" fill-opacity="0.95">
+    <circle cx="31" cy="36" r="2.2"/>
+    <circle cx="36" cy="30" r="2.2"/>
+    <circle cx="43" cy="26" r="2.2"/>
+    <circle cx="51" cy="23.5" r="2.2"/>
+    <circle cx="60" cy="22.5" r="2.6"/>
+    <circle cx="69" cy="23.5" r="2.2"/>
+    <circle cx="77" cy="26" r="2.2"/>
+    <circle cx="84" cy="30" r="2.2"/>
+    <circle cx="89" cy="36" r="2.2"/>
+    <circle cx="60" cy="95" r="2.6"/>
+  </g>
+
+  <!-- Crisp White G-10 Monogram -->
+  <text x="60" y="67"
+        text-anchor="middle"
+        font-family="'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="33"
+        font-weight="800"
+        letter-spacing="-1.2"
+        fill="#FFFFFF">G<tspan fill="#93C5FD">10</tspan></text>
+
+  <!-- Kitale & Foundation Banner -->
+  <line x1="34" y1="75" x2="86" y2="75" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.55"/>
+  <text x="60" y="86"
+        text-anchor="middle"
+        font-family="'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="8.5"
+        font-weight="700"
+        letter-spacing="1.6"
+        fill="#DBEAFE">KITALE &bull; 2019</text>
+</svg>

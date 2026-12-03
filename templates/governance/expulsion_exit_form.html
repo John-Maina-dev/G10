@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Record Expulsion Exit | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Expulsion Exit (2/3 Vote Required){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0"><i class="bi bi-person-x text-danger me-2"></i>Enact Expulsion Exit (2/3 General-Meeting Vote)</h2>
+                <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium">Member</label>
+                            {{ form.member }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium">Passed Expulsion Case (Optional)</label>
+                            {{ form.expulsion_recommendation }}
+                        </div>
+                        <div class="col-12 col-md-8">
+                            <label class="form-label fw-medium">General Meeting Reference</label>
+                            {{ form.meeting_reference }}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium">Vote Date</label>
+                            {{ form.vote_date }}
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-medium">Eligible Members</label>
+                            {{ form.total_eligible_members }}
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-medium">{{ form.votes_in_favor.label }}</label>
+                            {{ form.votes_in_favor }}
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-medium">Votes Against</label>
+                            {{ form.votes_against }}
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label fw-medium">Abstained</label>
+                            {{ form.votes_abstained }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Notes</label>
+                            {{ form.reason_notes }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-danger">Enact Expulsion Exit</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

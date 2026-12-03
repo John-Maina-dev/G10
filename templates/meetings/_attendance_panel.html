@@ -1,0 +1,155 @@
+<div class="card g10-card" id="meetingAttendancePanel">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-stopwatch me-2 text-primary"></i>Chief Whip Attendance &amp; Time-Keeper Roll Call</h3>
+        <span class="badge g10-badge-navy">{{ meeting.attendance_records.all|length }} recorded</span>
+    </div>
+    <div class="card-body">
+        {% if can_record_attendance %}
+        {% if roll_call_rows %}
+        <div class="mb-4">
+            <div class="small fw-semibold text-muted mb-2">
+                <i class="bi bi-lightning-charge me-1 text-primary"></i>Quick One-Tap Roll Call (Auto-raises constitutional fines without page reload)
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Active Member</th>
+                            <th>Quick Attendance Toggle</th>
+                            <th class="text-end">Recorded Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in roll_call_rows %}
+                        <tr>
+                            <td class="fw-semibold">{{ row.member.member_number }} &mdash; {{ row.member.full_name }}</td>
+                            <td>
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Attendance toggles for {{ row.member.full_name }}">
+                                    <button type="button"
+                                            class="btn {% if row.record and row.record.status == 'PRESENT_ON_TIME' %}btn-success{% else %}btn-outline-success{% endif %}"
+                                            hx-post="{% url 'meetings:record_attendance' meeting.pk %}"
+                                            hx-vals='{"member": "{{ row.member.pk }}", "status": "PRESENT_ON_TIME"}'
+                                            hx-target="#meetingAttendancePanel"
+                                            hx-swap="outerHTML">
+                                        On Time
+                                    </button>
+                                    <button type="button"
+                                            class="btn {% if row.record and row.record.status == 'LATE' %}btn-warning{% else %}btn-outline-warning{% endif %}"
+                                            hx-post="{% url 'meetings:record_attendance' meeting.pk %}"
+                                            hx-vals='{"member": "{{ row.member.pk }}", "status": "LATE"}'
+                                            hx-target="#meetingAttendancePanel"
+                                            hx-swap="outerHTML">
+                                        Late
+                                    </button>
+                                    <button type="button"
+                                            class="btn {% if row.record and row.record.status == 'ABSENT_WITH_APOLOGY' %}btn-info{% else %}btn-outline-info{% endif %}"
+                                            hx-post="{% url 'meetings:record_attendance' meeting.pk %}"
+                                            hx-vals='{"member": "{{ row.member.pk }}", "status": "ABSENT_WITH_APOLOGY"}'
+                                            hx-target="#meetingAttendancePanel"
+                                            hx-swap="outerHTML">
+                                        Apology
+                                    </button>
+                                    <button type="button"
+                                            class="btn {% if row.record and row.record.status == 'ABSENT_WITHOUT_APOLOGY' %}btn-danger{% else %}btn-outline-danger{% endif %}"
+                                            hx-post="{% url 'meetings:record_attendance' meeting.pk %}"
+                                            hx-vals='{"member": "{{ row.member.pk }}", "status": "ABSENT_WITHOUT_APOLOGY"}'
+                                            hx-target="#meetingAttendancePanel"
+                                            hx-swap="outerHTML">
+                                        Absent
+                                    </button>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                {% if row.record %}
+                                <span class="badge text-bg-{% if row.record.status == 'PRESENT_ON_TIME' %}success{% elif row.record.status == 'LATE' %}warning text-dark{% elif row.record.status == 'ABSENT_WITH_APOLOGY' %}info{% else %}danger{% endif %}">
+                                    {{ row.record.get_status_display }}
+                                </span>
+                                {% else %}
+                                <span class="text-muted">Not marked</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Detailed Roll Call Form (Arrival Time / Apology / Drunk & Disorderly) -->
+        <form method="post"
+              action="{% url 'meetings:record_attendance' meeting.pk %}"
+              hx-post="{% url 'meetings:record_attendance' meeting.pk %}"
+              hx-target="#meetingAttendancePanel"
+              hx-swap="outerHTML"
+              class="row g-2 align-items-end border-top border-bottom py-3 mb-3">
+            {% csrf_token %}
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Member</label>
+                {{ attendance_form.member }}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Roll-Call Status</label>
+                {{ attendance_form.status }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Arrival Time</label>
+                {{ attendance_form.arrival_time }}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small mb-1">Apology / Time-Keeper Remarks</label>
+                {{ attendance_form.apology_reason }}
+            </div>
+            <div class="col-md-6">
+                <div class="form-check">
+                    {{ attendance_form.drunk_and_disorderly }}
+                    <label class="form-check-label small" for="{{ attendance_form.drunk_and_disorderly.id_for_label }}">
+                        Drunk &amp; Disorderly (Auto-raises Ksh 5,000 fine)
+                    </label>
+                </div>
+            </div>
+            <div class="col-md-6 text-md-end">
+                <button type="submit" class="btn btn-g10 btn-sm">Record Roll Call &amp; Auto-Fine</button>
+            </div>
+        </form>
+        {% endif %}
+
+        {% if meeting.attendance_records.all %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>Member</th>
+                        <th>Status</th>
+                        <th>Arrival</th>
+                        <th>Auto-Raised Fines</th>
+                        <th>Remarks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in meeting.attendance_records.all %}
+                    <tr>
+                        <td class="fw-semibold">{{ rec.member.member_number }} &mdash; {{ rec.member.full_name }}</td>
+                        <td>{{ rec.get_status_display }}</td>
+                        <td>{{ rec.arrival_time|time:"H:i"|default:"—" }}</td>
+                        <td>
+                            {% if rec.auto_fine %}
+                            <a href="{{ rec.auto_fine.get_absolute_url }}" class="badge text-bg-warning text-decoration-none">{{ rec.auto_fine.fine_number }} (Ksh {{ rec.auto_fine.amount }})</a>
+                            {% endif %}
+                            {% if rec.disorderly_fine %}
+                            <a href="{{ rec.disorderly_fine.get_absolute_url }}" class="badge text-bg-danger text-decoration-none">{{ rec.disorderly_fine.fine_number }} (Ksh {{ rec.disorderly_fine.amount }})</a>
+                            {% endif %}
+                            {% if not rec.auto_fine and not rec.disorderly_fine %}<span class="text-muted">None</span>{% endif %}
+                        </td>
+                        <td class="text-muted">{{ rec.apology_reason|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        {% include "partials/empty_state.html" with icon="bi-clipboard-check" title="No attendance captured yet" message="Chief Whip roll-call records and auto-generated constitutional fines will appear here." %}
+        {% endif %}
+    </div>
+</div>
+

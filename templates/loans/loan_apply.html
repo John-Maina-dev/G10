@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Apply for Loan | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Loan Application Form{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-9">
+        <div class="alert alert-light border small mb-3">
+            <div class="fw-semibold text-success mb-1"><i class="bi bi-info-circle me-1"></i>Constitutional Loan Eligibility Rules</div>
+            <ul class="mb-0 ps-3">
+                <li><strong>Share Base:</strong> Computed from total shares backdated <strong>{{ CONSTITUTION.LOAN_BACKDATE_MONTHS }} months</strong>.</li>
+                <li><strong>Emergency:</strong> {{ CONSTITUTION.EMERGENCY_LOAN_INTEREST_PCT|floatformat:2 }}% interest, {{ CONSTITUTION.EMERGENCY_LOAN_MAX_MONTHS }} month, 0% processing fee.</li>
+                <li><strong>Short-Term:</strong> {{ CONSTITUTION.SHORT_TERM_LOAN_INTEREST_PCT|floatformat:2 }}% on amount, up to {{ CONSTITUTION.SHORT_TERM_LOAN_MAX_MONTHS }} months, {{ CONSTITUTION.LOAN_PROCESSING_FEE_PCT|floatformat:2 }}% processing fee.</li>
+                <li><strong>Long-Term:</strong> {{ CONSTITUTION.LONG_TERM_LOAN_ANNUAL_INTEREST_PCT|floatformat:2 }}% p.a. ({{ CONSTITUTION.LONG_TERM_LOAN_MONTHLY_INTEREST_PCT|floatformat:2 }}%/mo reducing balance), {{ CONSTITUTION.LONG_TERM_LOAN_MIN_MONTHS }}&ndash;{{ CONSTITUTION.LONG_TERM_LOAN_MAX_MONTHS }} months, {{ CONSTITUTION.LOAN_PROCESSING_FEE_PCT|floatformat:2 }}% fee. Active 50% rule mode: <code>{{ CONSTITUTION.LONG_TERM_50PCT_INTERPRETATION }}</code>. Secured loans require collateral (vehicle logbook or land title deed) + lawyer's written oath.</li>
+                <li><strong>Top-Up:</strong> Allowed only after &ge; {{ CONSTITUTION.TOP_UP_MIN_REPAID_PCT|floatformat:2 }}% of existing principal is repaid; offsets old loan; combined period &le; {{ CONSTITUTION.TOP_UP_MAX_TOTAL_MONTHS }} months.</li>
+            </ul>
+        </div>
+
+        {% if member_loan_summary %}
+        <div class="card g10-card bg-white mb-3">
+            <div class="card-body py-3 d-flex flex-wrap justify-content-between gap-3 small">
+                <div>
+                    <div class="text-muted">Your {{ CONSTITUTION.LOAN_BACKDATE_MONTHS }}-Month Backdated Shares</div>
+                    <div class="h5 fw-bold text-success g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ member_loan_summary.backdated_shares|floatformat:2|intcomma }}
+                    </div>
+                </div>
+                <div>
+                    <div class="text-muted">Your Long-Term Unsecured Ceiling</div>
+                    <div class="h5 fw-bold text-primary g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ member_loan_summary.unsecured_long_term_limit|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Submit Loan Application</h2>
+                <a href="{% url 'loans:list' %}" class="btn btn-outline-secondary btn-sm">Back to Loans</a>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">
+                        {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.member.id_for_label }}" class="form-label small fw-medium">Member <span class="text-danger">*</span></label>
+                            {{ form.member }}
+                            {% for err in form.member.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.loan_type.id_for_label }}" class="form-label small fw-medium">Loan Type <span class="text-danger">*</span></label>
+                            {{ form.loan_type }}
+                            {% for err in form.loan_type.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.requested_amount.id_for_label }}" class="form-label small fw-medium">{{ form.requested_amount.label }} <span class="text-danger">*</span></label>
+                            {{ form.requested_amount }}
+                            {% for err in form.requested_amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.tenure_months.id_for_label }}" class="form-label small fw-medium">{{ form.tenure_months.label }} <span class="text-danger">*</span></label>
+                            {{ form.tenure_months }}
+                            {% for err in form.tenure_months.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.application_date.id_for_label }}" class="form-label small fw-medium">Application Date <span class="text-danger">*</span></label>
+                            {{ form.application_date }}
+                            {% for err in form.application_date.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.previous_loan.id_for_label }}" class="form-label small fw-medium">{{ form.previous_loan.label }}</label>
+                            {{ form.previous_loan }}
+                            {% for err in form.previous_loan.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.reducing_balance_method.id_for_label }}" class="form-label small fw-medium">{{ form.reducing_balance_method.label }}</label>
+                            {{ form.reducing_balance_method }}
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.purpose.id_for_label }}" class="form-label small fw-medium">Purpose of Loan <span class="text-danger">*</span></label>
+                            {{ form.purpose }}
+                            {% for err in form.purpose.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.application_form_document.id_for_label }}" class="form-label small fw-medium">{{ form.application_form_document.label }}</label>
+                            {{ form.application_form_document }}
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'loans:list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" name="action" value="draft" class="btn btn-outline-success btn-sm">
+                            <i class="bi bi-file-earmark me-1"></i>Save as Draft
+                        </button>
+                        <button type="submit" name="action" value="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-send me-1"></i>Submit &amp; Open Member Vote
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

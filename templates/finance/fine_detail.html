@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ fine.fine_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Fine Detail &mdash; {{ fine.fine_number }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">{{ fine.fine_number }} &mdash; {{ fine.get_fine_type_display }}</h2>
+                    <small class="text-muted">{{ fine.member.full_name }} ({{ fine.member.member_number }})</small>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'finance:fine_list' %}" class="btn btn-outline-secondary btn-sm">All Fines</a>
+                    {% if can_record_money and fine.balance_outstanding > 0 %}
+                    <a href="{% url 'finance:fine_collect' fine.pk %}" class="btn btn-g10 btn-sm">
+                        <i class="bi bi-cash-stack me-1"></i>Collect Payment (Treasurer)
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-0 gy-2">
+                    <dt class="col-4 text-muted">Status</dt>
+                    <dd class="col-8 mb-0"><span class="badge text-bg-{{ fine.status_badge_class }}">{{ fine.get_status_display }}</span></dd>
+
+                    <dt class="col-4 text-muted">Fine Amount</dt>
+                    <dd class="col-8 mb-0 g10-money fw-bold">{{ CURRENCY_SYMBOL }} {{ fine.amount|floatformat:2|intcomma }}</dd>
+
+                    <dt class="col-4 text-muted">Paid / Balance</dt>
+                    <dd class="col-8 mb-0 g10-money">
+                        Paid: <strong class="text-success">{{ CURRENCY_SYMBOL }} {{ fine.amount_paid|floatformat:2|intcomma }}</strong> &bull;
+                        Remaining: <strong class="text-danger">{{ CURRENCY_SYMBOL }} {{ fine.balance_outstanding|floatformat:2|intcomma }}</strong>
+                    </dd>
+
+                    <dt class="col-4 text-muted">Incident Date</dt>
+                    <dd class="col-8 mb-0">{{ fine.incident_date|date:"d M Y" }}</dd>
+
+                    <dt class="col-4 text-muted">Meeting / Period</dt>
+                    <dd class="col-8 mb-0">{{ fine.meeting_reference|default:"—" }}</dd>
+
+                    <dt class="col-4 text-muted">Raised By (Chief Whip)</dt>
+                    <dd class="col-8 mb-0">{{ fine.raised_by.display_name }}</dd>
+
+                    <dt class="col-4 text-muted">Remarks</dt>
+                    <dd class="col-8 mb-0">{{ fine.description|default:"—" }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-receipt me-2 text-success"></i>Treasurer Payment Collections</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Receipt No.</th>
+                            <th>Date</th>
+                            <th>Method &amp; Ref</th>
+                            <th>Collected By</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in fine.payments.all %}
+                        <tr>
+                            <td class="fw-semibold">{{ p.receipt_number }}</td>
+                            <td>{{ p.payment_date|date:"d M Y" }}</td>
+                            <td>{{ p.get_payment_method_display }} {% if p.payment_reference %}({{ p.payment_reference }}){% endif %}</td>
+                            <td>{{ p.collected_by.display_name }}</td>
+                            <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ p.amount|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-4">No payments collected yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

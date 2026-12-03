@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block title %}Constitution Rules &amp; Settings | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Constitution Rules &amp; Settings{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">G-10 Constitutional Rules (Versioned Source of Truth)</h2>
+        <p class="text-muted small mb-0">
+            All monetary amounts, rates, limits, fines, and schedules are read dynamically from these rules.
+            Changes require a <strong>2/3 majority vote</strong> at a general meeting (plus Registrar of Societies approval).
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-shrink-0">
+        <a href="{% url 'core:amendment_log' %}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-clock-history me-1"></i>Amendment Log
+            <span class="badge text-bg-success ms-1">{{ amendment_count }}</span>
+        </a>
+    </div>
+</div>
+
+<!-- Category Filter Pills & Search -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-5">
+                <label for="id_q" class="form-label small fw-medium mb-1">Search Rules</label>
+                <input type="text"
+                       id="id_q"
+                       name="q"
+                       value="{{ current_query }}"
+                       class="form-control form-control-sm"
+                       placeholder="Search rule name, key, clause, or description...">
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="id_category" class="form-label small fw-medium mb-1">Category</label>
+                <select id="id_category" name="category" class="form-select form-select-sm">
+                    <option value="">All Constitutional Categories</option>
+                    {% for value, label in category_choices %}
+                    <option value="{{ value }}" {% if current_category == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">
+                    <i class="bi bi-search me-1"></i>Filter
+                </button>
+                <a href="{% url 'core:constitution_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Settings Table -->
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Rule &amp; Key</th>
+                    <th>Category</th>
+                    <th>Active Value</th>
+                    <th>Version</th>
+                    <th>Effective Date</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for setting in settings_list %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold text-dark">{{ setting.label }}</div>
+                        <div class="text-muted">
+                            <code>{{ setting.key }}</code>
+                            {% if setting.clause_reference %}&bull; {{ setting.clause_reference }}{% endif %}
+                        </div>
+                        {% if setting.description %}
+                        <div class="text-muted mt-1" style="max-width: 460px;">{{ setting.description }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge text-bg-light border text-dark">
+                            {{ setting.get_category_display }}
+                        </span>
+                    </td>
+                    <td class="fw-bold text-success g10-money text-nowrap">
+                        {{ setting.formatted_value }}
+                    </td>
+                    <td>
+                        <span class="badge {% if setting.version > 1 %}text-bg-warning text-dark{% else %}text-bg-secondary bg-opacity-25 text-dark{% endif %}">
+                            v{{ setting.version }}
+                        </span>
+                    </td>
+                    <td class="text-nowrap">{{ setting.effective_date|date:"d M Y" }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'core:constitution_history' setting.key %}"
+                           class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-clock-history"></i> History
+                        </a>
+                        {% if can_amend %}
+                        <a href="{% url 'core:constitution_amend' setting.key %}"
+                           class="btn btn-g10 btn-sm">
+                            <i class="bi bi-pencil-square"></i> Amend
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        No constitutional settings match your filter.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

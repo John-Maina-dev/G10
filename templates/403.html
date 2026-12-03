@@ -1,0 +1,31 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>403 Access Restricted | G-10 Self Help Group</title>
+    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link href="{% static 'vendor/fonts/inter/inter.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/g10.css' %}" rel="stylesheet">
+</head>
+<body class="g10-login-body">
+<div class="card g10-login-card text-center">
+    <div class="card-body p-4 p-sm-5">
+        <img src="{% static 'img/g10-logo.svg' %}" alt="G-10 Logo" class="g10-brand-logo-lg mx-auto d-block mb-3" width="76" height="76">
+        <span class="badge text-bg-danger mb-2 px-3 py-2">HTTP 403 &bull; Access Restricted</span>
+        <h1 class="h4 fw-bold mb-2">Constitutional Permission Required</h1>
+        <p class="text-muted small mb-4">
+            {% if exception %}{{ exception }}{% else %}Your assigned G-10 constitutional role does not have permission to access this resource or perform this action. This attempt has been logged for audit compliance.{% endif %}
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a href="/" class="btn btn-g10 btn-sm px-3"><i class="bi bi-speedometer2 me-1"></i>Return to Dashboard</a>
+            <button type="button" class="btn btn-outline-secondary btn-sm px-3" onclick="history.back()"><i class="bi bi-arrow-left me-1"></i>Go Back</button>
+        </div>
+    </div>
+</div>
+</body>
+</html>
+

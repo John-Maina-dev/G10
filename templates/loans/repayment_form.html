@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Record Loan Repayment | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Loan Repayment (Treasurer){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white mb-3">
+            <div class="card-body py-3 d-flex flex-wrap justify-content-between gap-2 small">
+                <div>
+                    <div class="text-muted">Loan</div>
+                    <div class="fw-bold">{{ loan.loan_number }} &mdash; {{ loan.member.full_name }}</div>
+                </div>
+                <div class="text-end">
+                    <div class="text-muted">Total Remaining Payoff</div>
+                    <div class="h5 fw-bold text-primary g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ loan.total_outstanding|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Record Repayment (Penalties &rarr; Interest &rarr; Principal)</h2>
+                <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-outline-secondary btn-sm">Back to Loan</a>
+            </div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">{% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}</div>
+                    {% endif %}
+                    <div class="row g-3">
+                        {% for field in form %}
+                        <div class="{% if field.name == 'notes' %}col-12{% else %}col-12 col-md-6{% endif %}">
+                            <label for="{{ field.id_for_label }}" class="form-label small fw-medium">
+                                {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                            </label>
+                            {{ field }}
+                            {% for err in field.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-check-lg me-1"></i>Record Repayment
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

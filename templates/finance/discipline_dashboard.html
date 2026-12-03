@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Discipline &amp; AGM Share Deductions | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Discipline &amp; AGM Arrears Deductions{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Constitutional Discipline Tracking</h2>
+        <p class="text-muted small mb-0">
+            Loan arrears &gt; {{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }} months deducted from shares at AGM &bull;
+            Suspensions &amp; reinstatement rules &bull; Expulsion recommendations requiring 2/3 majority vote.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form method="post" action="{% url 'finance:scan_agm_arrears' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-search me-1"></i>Scan &gt;{{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }}m Arrears
+            </button>
+        </form>
+        {% if can_manage_discipline %}
+        <a href="{% url 'finance:suspension_add' %}" class="btn btn-outline-warning btn-sm text-dark">
+            <i class="bi bi-pause-circle me-1"></i>Suspend Member
+        </a>
+        <a href="{% url 'finance:expulsion_add' %}" class="btn btn-danger btn-sm">
+            <i class="bi bi-person-x me-1"></i>Recommend Expulsion
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 1. AGM >6-Month Loan Arrears Flags -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-flag-fill me-2 text-danger"></i>Loan Arrears &gt; {{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }} Months (AGM Share Deduction Queue)</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member &amp; Loan</th>
+                    <th>Overdue</th>
+                    <th class="text-end">Arrears</th>
+                    <th class="text-end">Member Shares</th>
+                    <th class="text-end">Deducted</th>
+                    <th>Status</th>
+                    {% if can_record_money %}<th class="text-end">Treasurer AGM Action</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for flag in agm_flags %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ flag.member.full_name }} ({{ flag.member.member_number }})</div>
+                        <a href="{% url 'loans:detail' flag.loan.pk %}" class="text-decoration-none">{{ flag.loan.loan_number }}</a>
+                    </td>
+                    <td><span class="badge text-bg-danger">{{ flag.months_overdue }} months</span></td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ flag.arrears_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ flag.member_shares_snapshot|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-semibold text-success">{{ CURRENCY_SYMBOL }} {{ flag.deducted_amount|floatformat:2|intcomma }}</td>
+                    <td>
+                        <span class="badge {% if flag.status == 'FLAGGED' %}text-bg-danger{% elif flag.status == 'DEDUCTED_AT_AGM' %}text-bg-primary{% else %}text-bg-success{% endif %}">
+                            {{ flag.get_status_display }}
+                        </span>
+                    </td>
+                    {% if can_record_money %}
+                    <td class="text-end">
+                        {% if flag.status == 'FLAGGED' %}
+                        <form method="post" action="{% url 'finance:execute_agm_deduction' flag.pk %}" class="d-inline-flex gap-1 align-items-center">
+                            {% csrf_token %}
+                            {{ deduction_form.agm_reference }}
+                            {{ deduction_form.agm_date }}
+                            <button type="submit" class="btn btn-g10 btn-sm text-nowrap">Deduct Shares</button>
+                        </form>
+                        {% else %}
+                        <span class="text-muted">{{ flag.agm_reference|default:"—" }}</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No loans flagged for AGM share deduction.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 2. Active & Past Suspensions -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-pause-circle me-2 text-warning"></i>Member Suspensions &amp; Reinstatement</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th>Reason</th>
+                    <th>Period</th>
+                    <th>Conditions</th>
+                    <th>Status</th>
+                    {% if can_enact_governance %}<th class="text-end">Action</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for susp in suspensions %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ susp.member.full_name }}</div>
+                        <div class="text-muted">{{ susp.member.member_number }}</div>
+                    </td>
+                    <td>
+                        <div>{{ susp.get_reason_category_display }}</div>
+                        <div class="text-muted">{{ susp.reason_details }}</div>
+                    </td>
+                    <td class="text-nowrap">
+                        {{ susp.start_date|date:"d M Y" }}
+                        {% if susp.end_date %}&rarr; {{ susp.end_date|date:"d M Y" }}{% else %}(Indefinite){% endif %}
+                    </td>
+                    <td>
+                        {% if susp.require_fines_cleared %}<span class="badge text-bg-light border text-dark">Fines Must Be Cleared</span>{% endif %}
+                        <div class="text-muted">{{ susp.reinstatement_conditions|default:"—" }}</div>
+                    </td>
+                    <td>
+                        <span class="badge {% if susp.status == 'ACTIVE' %}text-bg-warning text-dark{% elif susp.status == 'LIFTED' %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                            {{ susp.get_status_display }}
+                        </span>
+                    </td>
+                    {% if can_enact_governance %}
+                    <td class="text-end">
+                        {% if susp.status == 'ACTIVE' %}
+                        <form method="post" action="{% url 'finance:suspension_lift' susp.pk %}" class="d-inline-flex gap-1">
+                            {% csrf_token %}
+                            {{ lift_form.lift_notes }}
+                            <button type="submit" class="btn btn-outline-success btn-sm text-nowrap">Lift</button>
+                        </form>
+                        {% else %}
+                        <span class="text-muted">{{ susp.lifted_at|date:"d M Y"|default:"—" }}</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">No member suspensions recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 3. Expulsion Recommendations (2/3 Majority Required) -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-person-x me-2 text-danger"></i>Expulsion Recommendations (2/3 Majority Required)</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Case No.</th>
+                    <th>Member</th>
+                    <th>Grounds</th>
+                    <th>2/3 Vote Tally</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for case in expulsions %}
+                <tr>
+                    <td><a href="{% url 'finance:expulsion_detail' case.pk %}" class="fw-semibold text-decoration-none">{{ case.case_number }}</a></td>
+                    <td>{{ case.member.full_name }} ({{ case.member.member_number }})</td>
+                    <td>{{ case.get_grounds_display }}</td>
+                    <td>
+                        {% if case.total_eligible_members %}
+                        <strong>{{ case.votes_for_expulsion }}/{{ case.total_eligible_members }}</strong> ({{ case.vote_percentage }}%)
+                        {% else %}
+                        <span class="text-muted">Pending vote</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge {% if case.status == 'ENACTED' %}text-bg-danger{% elif case.status == 'PASSED' %}text-bg-warning text-dark{% elif case.status == 'FAILED' %}text-bg-secondary{% else %}text-bg-info text-dark{% endif %}">
+                            {{ case.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'finance:expulsion_detail' case.pk %}" class="btn btn-outline-danger btn-sm">Open Case</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">No expulsion recommendations filed.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

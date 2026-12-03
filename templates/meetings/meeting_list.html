@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Meetings &amp; AGM Schedule | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Meetings &amp; Constitutional AGM Calendar{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-uppercase text-muted fw-semibold mb-1">Next Regular Monthly Meeting (1st Sunday)</div>
+                <div class="h4 fw-bold text-success mb-1">{{ next_regular_sunday|date:"l, d M Y" }}</div>
+                <div class="small text-muted">Constitutional schedule: {{ CONSTITUTION.REGULAR_MEETING_DAY }}.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6">
+        <div class="card g10-card bg-white h-100 {% if agm_info.is_notice_overdue %}border-danger{% endif %}">
+            <div class="card-body">
+                <div class="small text-uppercase text-muted fw-semibold mb-1">FY {{ agm_info.year }} AGM &amp; {{ agm_info.agm_notice_days }}-Day Notice Deadline</div>
+                <div class="h5 fw-bold mb-1">
+                    Notice Due: {{ agm_info.notice_deadline_date|date:"d M Y" }}
+                    {% if agm_info.agm_held %}<span class="badge text-bg-success ms-1">AGM Held</span>
+                    {% elif agm_info.notice_issued %}<span class="badge text-bg-primary ms-1">Notice Issued</span>
+                    {% elif agm_info.is_notice_overdue %}<span class="badge text-bg-danger ms-1">Notice Overdue</span>
+                    {% else %}<span class="badge text-bg-warning text-dark ms-1">{{ agm_info.days_until_notice_deadline }}d left</span>{% endif %}
+                </div>
+                <div class="small text-muted">Deadline: {{ agm_info.agm_deadline_rule }} (latest {{ agm_info.agm_latest_date|date:"d M Y" }}).</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_meetings %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0">Schedule Group Meeting &amp; Issue Notice</h3>
+        <a href="{% url 'reports:upcoming_meetings' %}" class="btn btn-outline-success btn-sm">Meetings Report (PDF/Excel)</a>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'meetings:schedule' %}" class="row g-2">
+            {% csrf_token %}
+            <div class="col-md-4"><label class="form-label small mb-1">Title</label>{{ schedule_form.title }}</div>
+            <div class="col-md-3"><label class="form-label small mb-1">Meeting Type</label>{{ schedule_form.meeting_type }}</div>
+            <div class="col-md-2"><label class="form-label small mb-1">Date</label>{{ schedule_form.scheduled_date }}</div>
+            <div class="col-md-3"><label class="form-label small mb-1">Venue</label>{{ schedule_form.venue }}</div>
+            <div class="col-md-2"><label class="form-label small mb-1">Start Time</label>{{ schedule_form.start_time }}</div>
+            <div class="col-md-10"><label class="form-label small mb-1">Agenda</label>{{ schedule_form.agenda }}</div>
+            <div class="col-12">
+                <div class="form-check">
+                    {{ schedule_form.issue_notice_now }}
+                    <label class="form-check-label small">{{ schedule_form.issue_notice_now.label }}</label>
+                </div>
+            </div>
+            <div class="col-12 mt-2"><button type="submit" class="btn btn-g10 btn-sm">Schedule Meeting</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-event me-2 text-primary"></i>Upcoming Meetings</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Meeting</th>
+                    <th>Type</th>
+                    <th>Date &amp; Time</th>
+                    <th>Venue</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in upcoming_meetings %}
+                <tr>
+                    <td><a href="{{ m.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ m.meeting_code }}</a></td>
+                    <td class="fw-medium">{{ m.title }}</td>
+                    <td>{{ m.get_meeting_type_display }}</td>
+                    <td class="text-nowrap">{{ m.scheduled_date|date:"d M Y" }}{% if m.start_time %} {{ m.start_time|time:"H:i" }}{% endif %}</td>
+                    <td>{{ m.venue }}</td>
+                    <td><span class="badge text-bg-{{ m.status_badge_class }}">{{ m.get_status_display }}</span></td>
+                    <td class="text-end"><a href="{{ m.get_absolute_url }}" class="btn btn-outline-secondary btn-sm">Open</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No upcoming meetings scheduled yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-journal-text me-2 text-secondary"></i>Past &amp; Minuted Meetings</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Meeting</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in past_meetings %}
+                <tr>
+                    <td><code>{{ m.meeting_code }}</code></td>
+                    <td class="fw-medium">{{ m.title }}</td>
+                    <td>{{ m.scheduled_date|date:"d M Y" }}</td>
+                    <td><span class="badge text-bg-{{ m.status_badge_class }}">{{ m.get_status_display }}</span></td>
+                    <td class="text-end"><a href="{{ m.get_absolute_url }}" class="btn btn-outline-secondary btn-sm">Minutes</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-3">No past meetings recorded.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Collateral &amp; Lawyer's Oath | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Collateral &amp; Lawyer's Written Oath{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Attach Collateral for {{ loan.loan_number }} ({{ loan.member.full_name }})</h2>
+                <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-outline-secondary btn-sm">Back to Loan</a>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Secured Long-Term Loans require a <strong>Vehicle Logbook</strong> or
+                    <strong>Land Title Deed</strong> accompanied by a <strong>Lawyer's Written Oath</strong>.
+                </p>
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        {% for field in form %}
+                        <div class="{% if field.name == 'description' %}col-12{% else %}col-12 col-md-6{% endif %}">
+                            <label for="{{ field.id_for_label }}" class="form-label small fw-medium">
+                                {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                            </label>
+                            {{ field }}
+                            {% if field.help_text %}<div class="form-text small">{{ field.help_text }}</div>{% endif %}
+                            {% for err in field.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-upload me-1"></i>Upload Collateral &amp; Oath
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

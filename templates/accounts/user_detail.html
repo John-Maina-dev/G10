@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}{{ target_user.display_name }} | Account Review{% endblock %}
+{% block page_heading %}User Account Review &amp; Lifecycle{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <h2 class="h4 fw-bold mb-0">{{ target_user.display_name }}</h2>
+            <span class="badge text-bg-{{ target_user.status_badge_class }}">{{ target_user.get_account_status_display }}</span>
+            <span class="badge g10-badge-navy">{{ target_user.get_role_display }}</span>
+            {% if target_user.must_change_password %}
+            <span class="badge text-bg-warning text-dark">Password Change Required</span>
+            {% endif %}
+        </div>
+        <div class="small text-muted">{{ target_user.email }} &bull; {{ target_user.phone_number }} &bull; ID: {{ target_user.id_number|default:"Not provided" }}</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'accounts:pending_approvals' %}" class="btn btn-outline-secondary btn-sm">Approval Queue</a>
+        <a href="{% url 'accounts:user_update' target_user.pk %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-pencil me-1"></i>Edit Details
+        </a>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Left Column: Profile & Approve / Assign Role / Reject -->
+    <div class="col-12 col-lg-7 d-flex flex-column gap-4">
+        <div class="card g10-card">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-person-vcard me-2 text-primary"></i>Applicant &amp; Account Details</h3>
+            </div>
+            <div class="card-body">
+                <dl class="row small mb-0 gy-2">
+                    <dt class="col-4 text-muted">Full Name</dt>
+                    <dd class="col-8 mb-0 fw-semibold">{{ target_user.display_name }}</dd>
+                    <dt class="col-4 text-muted">Email</dt>
+                    <dd class="col-8 mb-0">{{ target_user.email }}</dd>
+                    <dt class="col-4 text-muted">Phone Number</dt>
+                    <dd class="col-8 mb-0">{{ target_user.phone_number }}</dd>
+                    <dt class="col-4 text-muted">National ID / Passport</dt>
+                    <dd class="col-8 mb-0"><code>{{ target_user.id_number|default:"—" }}</code></dd>
+                    <dt class="col-4 text-muted">Assigned Role</dt>
+                    <dd class="col-8 mb-0">{{ target_user.get_role_display }}</dd>
+                    <dt class="col-4 text-muted">Linked Member Record</dt>
+                    <dd class="col-8 mb-0">
+                        {% if target_user.member_profile %}
+                        <a href="{% url 'members:detail' target_user.member_profile.pk %}" class="fw-semibold text-decoration-none">
+                            {{ target_user.member_profile.member_number }} &mdash; {{ target_user.member_profile.full_name }}
+                        </a>
+                        {% else %}
+                        <span class="text-muted">Not linked to a member profile yet</span>
+                        {% endif %}
+                    </dd>
+                    <dt class="col-4 text-muted">Registered On</dt>
+                    <dd class="col-8 mb-0">{{ target_user.date_joined|date:"d M Y, H:i" }}</dd>
+                    {% if target_user.approved_by %}
+                    <dt class="col-4 text-muted">Approved By</dt>
+                    <dd class="col-8 mb-0">{{ target_user.approved_by.display_name }} on {{ target_user.approved_at|date:"d M Y, H:i" }}</dd>
+                    {% endif %}
+                    {% if target_user.rejection_reason %}
+                    <dt class="col-4 text-muted">Rejection Reason</dt>
+                    <dd class="col-8 mb-0 text-danger fw-medium">{{ target_user.rejection_reason }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <!-- Approve & Assign Role / Link Member -->
+        <div class="card g10-card">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0 text-success"><i class="bi bi-check-circle me-2"></i>Approve &amp; Assign Role</h3>
+                {% if target_user.account_status != 'ACTIVE' %}
+                <form method="post" action="{% url 'accounts:user_approve' target_user.pk %}" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="quick_approve" value="1">
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="bi bi-check2 me-1"></i>Quick Approve
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'accounts:user_approve' target_user.pk %}" class="row g-3">
+                    {% csrf_token %}
+                    <div class="col-md-6">
+                        <label for="{{ approve_form.role.id_for_label }}" class="form-label small fw-semibold">Assign Role</label>
+                        {{ approve_form.role }}
+                    </div>
+                    <div class="col-md-6">
+                        <label for="{{ approve_form.member.id_for_label }}" class="form-label small fw-semibold">Link Existing Member</label>
+                        {{ approve_form.member }}
+                    </div>
+                    <div class="col-12">
+                        <label for="{{ approve_form.reason.id_for_label }}" class="form-label small fw-semibold">Approval Note (optional)</label>
+                        {{ approve_form.reason }}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-person-check-fill me-1"></i>Approve &amp; Save Role / Member Link
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Reject Account (Required Reason) -->
+        {% if target_user.pk != user.pk %}
+        <div class="card g10-card border-danger border-opacity-25">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0 text-danger"><i class="bi bi-x-circle me-2"></i>Reject Account Application</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'accounts:user_reject' target_user.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="{{ reject_form.reason.id_for_label }}" class="form-label small fw-semibold">Reason for Rejection (required)</label>
+                        {{ reject_form.reason }}
+                    </div>
+                    <button type="submit" class="btn btn-danger btn-sm" data-g10-confirm="Reject this account application and notify the applicant?">
+                        <i class="bi bi-x-lg me-1"></i>Reject Account
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right Column: Status Lifecycle & Security Controls -->
+    <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+        {% if target_user.pk != user.pk %}
+        <div class="card g10-card">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-shield-exclamation me-2 text-primary"></i>Account Status Controls</h3>
+            </div>
+            <div class="card-body d-flex flex-column gap-3">
+                <form method="post" action="{% url 'accounts:user_status_action' target_user.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="id_status_reason" class="form-label small fw-semibold">Reason / Audit Note</label>
+                        <input type="text" id="id_status_reason" name="reason" class="form-control form-control-sm" placeholder="Optional reason recorded in audit trail">
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if target_user.account_status != 'SUSPENDED' %}
+                        <button type="submit" name="action" value="SUSPEND" class="btn btn-outline-warning btn-sm" data-g10-confirm="Suspend this user? Any active session will be immediately logged out.">
+                            <i class="bi bi-pause-circle me-1"></i>Suspend
+                        </button>
+                        {% endif %}
+                        {% if target_user.account_status != 'ACTIVE' %}
+                        <button type="submit" name="action" value="REACTIVATE" class="btn btn-outline-success btn-sm">
+                            <i class="bi bi-play-circle me-1"></i>Reactivate
+                        </button>
+                        {% endif %}
+                        {% if target_user.account_status != 'DEACTIVATED' %}
+                        <button type="submit" name="action" value="DEACTIVATE" class="btn btn-outline-danger btn-sm" data-g10-confirm="Deactivate this user account? Any active session will be terminated.">
+                            <i class="bi bi-person-x me-1"></i>Deactivate
+                        </button>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Admin Password Reset & Force Change -->
+        <div class="card g10-card">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-key me-2 text-primary"></i>Password &amp; Login Security</h3>
+                <form method="post" action="{% url 'accounts:user_toggle_force_password' target_user.pk %}" class="m-0">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                        {% if target_user.must_change_password %}Clear Force Change{% else %}Force Change Next Login{% endif %}
+                    </button>
+                </form>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'accounts:user_reset_password' target_user.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-12">
+                        <label for="{{ reset_password_form.new_password1.id_for_label }}" class="form-label small fw-semibold">Set New Temporary Password</label>
+                        {{ reset_password_form.new_password1 }}
+                    </div>
+                    <div class="col-12">
+                        <label for="{{ reset_password_form.new_password2.id_for_label }}" class="form-label small fw-semibold">Confirm Temporary Password</label>
+                        {{ reset_password_form.new_password2 }}
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check small">
+                            {{ reset_password_form.force_change }}
+                            <label class="form-check-label" for="{{ reset_password_form.force_change.id_for_label }}">
+                                Force user to change password on next login
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-g10 btn-sm">Reset User Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Approval & Status Audit Trail -->
+<div class="card g10-card">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Account Approval &amp; Status Audit Trail</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>When</th>
+                    <th>Action</th>
+                    <th>Transition</th>
+                    <th>Performed By</th>
+                    <th>IP Address</th>
+                    <th>Role / Member</th>
+                    <th>Reason / Note</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in approval_history %}
+                <tr>
+                    <td class="text-nowrap">{{ log.created_at|date:"d M Y, H:i" }}</td>
+                    <td class="fw-semibold">{{ log.get_action_display }}</td>
+                    <td>
+                        {% if log.from_status %}<span class="text-muted">{{ log.from_status }}</span> &rarr; {% endif %}
+                        <strong>{{ log.to_status|default:"—" }}</strong>
+                    </td>
+                    <td>{{ log.performed_by.display_name|default:"Self / System" }}</td>
+                    <td><code>{{ log.ip_address|default:"—" }}</code></td>
+                    <td>
+                        {% if log.assigned_role %}{{ log.assigned_role }}{% endif %}
+                        {% if log.linked_member_ref %}<div class="text-muted">{{ log.linked_member_ref }}</div>{% endif %}
+                        {% if not log.assigned_role and not log.linked_member_ref %}—{% endif %}
+                    </td>
+                    <td class="text-muted">{{ log.reason|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No approval history entries recorded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

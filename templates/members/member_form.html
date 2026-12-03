@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-9">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                <h2 class="h6 fw-bold mb-0">{{ page_title }}</h2>
+                <a href="{% if is_create %}{% url 'members:list' %}{% else %}{% url 'members:detail' object.pk %}{% endif %}"
+                   class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i>Back
+                </a>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">
+                        {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.member_number.id_for_label }}" class="form-label small fw-medium">
+                                Member Number
+                            </label>
+                            {{ form.member_number }}
+                            <div class="form-text small">{{ form.member_number.help_text }}</div>
+                            {% for error in form.member_number.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-8">
+                            <label for="{{ form.full_name.id_for_label }}" class="form-label small fw-medium">
+                                Full Name <span class="text-danger">*</span>
+                            </label>
+                            {{ form.full_name }}
+                            {% for error in form.full_name.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.id_number.id_for_label }}" class="form-label small fw-medium">
+                                ID Number <span class="text-danger">*</span>
+                            </label>
+                            {{ form.id_number }}
+                            {% for error in form.id_number.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.phone.id_for_label }}" class="form-label small fw-medium">
+                                Phone Number <span class="text-danger">*</span>
+                            </label>
+                            {{ form.phone }}
+                            {% for error in form.phone.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.email.id_for_label }}" class="form-label small fw-medium">
+                                Email Address <span class="text-danger">*</span>
+                            </label>
+                            {{ form.email }}
+                            {% for error in form.email.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.date_joined.id_for_label }}" class="form-label small fw-medium">
+                                Date Joined <span class="text-danger">*</span>
+                            </label>
+                            {{ form.date_joined }}
+                            {% for error in form.date_joined.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.membership_type.id_for_label }}" class="form-label small fw-medium">
+                                Membership Type <span class="text-danger">*</span>
+                            </label>
+                            {{ form.membership_type }}
+                            {% for error in form.membership_type.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.status.id_for_label }}" class="form-label small fw-medium">
+                                Status <span class="text-danger">*</span>
+                            </label>
+                            {{ form.status }}
+                            {% for error in form.status.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.user.id_for_label }}" class="form-label small fw-medium">
+                                Linked Login Account (Optional)
+                            </label>
+                            {{ form.user }}
+                            <div class="form-text small">
+                                Link this member to their portal login account so they can view their own statement and Next of Kin.
+                            </div>
+                            {% for error in form.user.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.photo.id_for_label }}" class="form-label small fw-medium">
+                                Passport Photo
+                            </label>
+                            {{ form.photo }}
+                            {% for error in form.photo.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.signature.id_for_label }}" class="form-label small fw-medium">
+                                Specimen Signature
+                            </label>
+                            {{ form.signature }}
+                            {% for error in form.signature.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% if is_create %}{% url 'members:list' %}{% else %}{% url 'members:detail' object.pk %}{% endif %}"
+                           class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-check-lg me-1"></i>{% if is_create %}Save Member{% else %}Save Changes{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

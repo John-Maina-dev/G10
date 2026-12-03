@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ cycle.cycle_code }} — FY {{ cycle.financial_year }} Dividends | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Annual Dividend Schedule &amp; Payout Record{% endblock %}
+
+{% block content %}
+<!-- Printable Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="text-uppercase small fw-bold text-success">{{ GROUP_NAME }} &bull; {{ GROUP_LOCATION }}</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">FY {{ cycle.financial_year }} Annual Dividend Schedule ({{ cycle.cycle_code }})</h2>
+                <span class="badge text-bg-{{ cycle.status_badge_class }}">{{ cycle.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                Period: {{ cycle.period_start|date:"d M Y" }} &ndash; {{ cycle.period_end|date:"d M Y" }} &bull;
+                Assessed As Of: {{ cycle.as_of_date|date:"d M Y" }}
+                {% if cycle.agm_meeting_reference %}&bull; AGM Approved: <strong>{{ cycle.agm_meeting_reference }}</strong>{% endif %}
+                {% if cycle.payout_date %}&bull; Paid Out: <strong>{{ cycle.payout_date|date:"d M Y" }}</strong>{% endif %}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 d-print-none">
+            <a href="{% url 'finance:dividend_list' %}" class="btn btn-outline-secondary btn-sm">All Cycles</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Print Schedule / Payout Record
+            </button>
+            {% if can_prepare_dividends and cycle.status == 'DRAFT' or can_prepare_dividends and cycle.status == 'APPROVED' %}
+            <form method="post" action="{% url 'finance:dividend_cancel' cycle.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm"
+                        onclick="return confirm('Cancel this unpaid dividend schedule?');">
+                    Cancel
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Pool & Payout Reconciliation Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Total Dividend Pool</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ cycle.total_dividend_pool|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Interest: {{ cycle.loan_interest_pool|floatformat:2|intcomma }} |
+                    Penalties: {{ cycle.total_penalties_pool|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">AGM &gt;6m Share Deductions</div>
+                <div class="h4 fw-bold text-danger g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ cycle.total_agm_share_deductions|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Deducted from shares at AGM</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Dividend Arrears Offsets</div>
+                <div class="h4 fw-bold text-warning g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ cycle.total_offsets_applied|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Loan: {{ cycle.total_loan_arrears_offset|floatformat:2|intcomma }} |
+                    Shares: {{ cycle.total_share_arrears_offset|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Net Cash Dividend Payout</div>
+                <div class="h4 fw-bold text-success g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ cycle.total_net_payout|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    FY Share Base: {{ CURRENCY_SYMBOL }} {{ cycle.total_year_share_contributions|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pool Source Composition -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-2">
+        <span class="small fw-bold text-uppercase text-muted">
+            <i class="bi bi-pie-chart me-1 text-success"></i>FY {{ cycle.financial_year }} Dividend Pool Breakdown
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <tbody>
+                <tr>
+                    <td class="fw-medium">Loan Interest Collected (FY {{ cycle.financial_year }})</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.loan_interest_pool|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td class="fw-medium">Loan Late Installment Penalties Collected (5%/mo compounded)</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.loan_penalties_pool|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td class="fw-medium">Monthly Share Default Penalties Collected</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.share_default_penalties_pool|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr>
+                    <td class="fw-medium">Constitutional Fines Collected (Chief Whip / Treasurer)</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.fines_pool|floatformat:2|intcomma }}</td>
+                </tr>
+                <tr class="table-light fw-bold">
+                    <td>Total Distributable Annual Dividend Pool</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.total_dividend_pool|floatformat:2|intcomma }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Workflow Actions: AGM Approval or Treasurer Payout Execution -->
+{% if cycle.status == 'DRAFT' and can_approve_dividends %}
+<div class="card g10-card bg-white border-primary border-opacity-25 mb-4 d-print-none">
+    <div class="card-header bg-primary bg-opacity-10 border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0 text-primary">
+            <i class="bi bi-check2-circle me-2"></i>AGM Dividend Schedule Approval (Chairperson / Secretary)
+        </h3>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'finance:dividend_approve' cycle.pk %}" class="row g-3">
+            {% csrf_token %}
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-medium">{{ approve_form.agm_meeting_reference.label }}</label>
+                {{ approve_form.agm_meeting_reference }}
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-medium">Approval Notes</label>
+                {{ approve_form.approval_notes }}
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-patch-check me-1"></i>Approve Dividend Schedule for Payout
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if cycle.status == 'APPROVED' and can_record_money %}
+<div class="card g10-card bg-white border-success border-opacity-50 mb-4 d-print-none">
+    <div class="card-header bg-success bg-opacity-10 border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0 text-success">
+            <i class="bi bi-cash-stack me-2"></i>Execute AGM Deductions, Arrears Offsets &amp; Dividend Payout (Treasurer Only)
+        </h3>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted">
+            Executing payout atomically: (1) deducts any &gt;6-month loan arrears from shares at the AGM,
+            (2) offsets remaining overdue loan and share/penalty arrears from each defaulting member's gross dividend,
+            and (3) generates numbered payout records (<code>G10-DIVP-{{ cycle.financial_year }}-...</code>) and member ledger entries.
+        </p>
+        <form method="post" action="{% url 'finance:dividend_execute_payout' cycle.pk %}" class="row g-3">
+            {% csrf_token %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Payout Date</label>
+                {{ payout_form.payout_date }}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Payout Method</label>
+                {{ payout_form.payout_method }}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Batch Bank / Payment Reference</label>
+                {{ payout_form.payout_reference }}
+            </div>
+            <div class="col-12">
+                <label class="form-label small fw-medium">Payout Notes</label>
+                {{ payout_form.payout_notes }}
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-g10 btn-sm"
+                        onclick="return confirm('Execute AGM share deductions, arrears offsets, and annual dividend payout now?');">
+                    <i class="bi bi-send-check me-1"></i>Execute Dividend Payout &amp; Arrears Offsets
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Member-by-Member Dividend Schedule & Payout Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-people me-2 text-success"></i>Member Dividend Schedule &amp; Payout Register
+        </h3>
+        {% if not can_view_all_allocations %}
+        <span class="badge text-bg-light border text-muted">Showing Your Allocation Only</span>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end">FY {{ cycle.financial_year }} Shares</th>
+                    <th class="text-end">Weight</th>
+                    <th class="text-end">Gross Dividend</th>
+                    <th class="text-end">AGM &gt;6m Share Ded.</th>
+                    <th class="text-end">Loan Offset</th>
+                    <th class="text-end">Share Arrears Offset</th>
+                    <th class="text-end">Net Cash Payout</th>
+                    <th>Payout Receipt</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for alloc in allocations %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ alloc.member.full_name }}</div>
+                        <div class="text-muted">{{ alloc.member.member_number }}</div>
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ alloc.year_share_contributions|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ alloc.contribution_weight_pct|floatformat:2 }}%</td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ alloc.gross_dividend|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if alloc.agm_over6m_share_deduction > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ alloc.agm_over6m_share_deduction|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money {% if alloc.loan_arrears_offset > 0 %}text-warning fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ alloc.loan_arrears_offset|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money {% if alloc.share_arrears_offset > 0 %}text-warning fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ alloc.share_arrears_offset|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money fw-bold text-success">
+                        {{ CURRENCY_SYMBOL }} {{ alloc.net_payout_amount|floatformat:2|intcomma }}
+                    </td>
+                    <td>
+                        {% if alloc.is_paid %}
+                        <code>{{ alloc.payout_receipt_number }}</code>
+                        <div class="text-muted">{{ alloc.paid_date|date:"d M Y" }}</div>
+                        {% else %}
+                        <span class="badge text-bg-light border text-muted">Pending</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">No dividend allocations to display.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if can_view_all_allocations %}
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td>Totals</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.total_year_share_contributions|floatformat:2|intcomma }}</td>
+                    <td class="text-end">100.00%</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.total_gross_dividends|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ cycle.total_agm_share_deductions|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.total_loan_arrears_offset|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ cycle.total_share_arrears_offset|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ cycle.total_net_payout|floatformat:2|intcomma }}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+</div>
+
+<!-- Executed Offsets & AGM Share Deductions Audit Log -->
+{% if cycle.status == 'PAID' %}
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-journal-check me-2 text-primary"></i>Executed AGM Share Deductions &amp; Dividend Offset Audit Log
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th>Deduction / Offset Type</th>
+                    <th>Description</th>
+                    <th class="text-end">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for alloc in allocations %}
+                    {% for rec in alloc.offset_records.all %}
+                    <tr>
+                        <td class="fw-medium">{{ alloc.member.full_name }} ({{ alloc.member.member_number }})</td>
+                        <td><span class="badge text-bg-light border text-dark">{{ rec.get_offset_type_display }}</span></td>
+                        <td>{{ rec.description }}</td>
+                        <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ rec.amount|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% endfor %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

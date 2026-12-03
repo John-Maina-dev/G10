@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Welfare Management | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Welfare Fund, Claims &amp; Refunds{% endblock %}
+
+{% block content %}
+<!-- Header Bar -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-heart-pulse text-danger me-2"></i>G-10 Welfare Fund
+            </h2>
+            <p class="small text-muted mb-0">
+                Monthly levy: <strong>{{ CURRENCY_SYMBOL }} {{ report.monthly_welfare_rate|floatformat:2|intcomma }}</strong> / member &bull;
+                All welfare money advanced is refunded to the group through the Treasurer.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_record_money %}
+            <a href="{% url 'welfare:record_monthly' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-cash-coin me-1"></i>Record Monthly Welfare
+            </a>
+            {% endif %}
+            {% if can_submit_claim %}
+            <a href="{% url 'welfare:claim_create' %}" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-plus-circle me-1"></i>Submit Welfare Claim
+            </a>
+            {% endif %}
+            <a href="{% url 'welfare:committee_list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-people me-1"></i>Interim Committees
+            </a>
+            {% if can_view_report %}
+            <a href="{% url 'welfare:fund_report' %}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-file-earmark-bar-graph me-1"></i>Fund Balance Report
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Welfare Fund KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Net Welfare Cash Balance</div>
+                <div class="h4 fw-bold {% if report.net_cash_balance >= 0 %}text-success{% else %}text-danger{% endif %} g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ report.net_cash_balance|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Collected &minus; Payouts + Refunds</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Monthly Levy Collected</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ report.total_contributions_collected|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Monthly arrears: {{ CURRENCY_SYMBOL }} {{ report.monthly_contribution_arrears|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Payouts Disbursed</div>
+                <div class="h4 fw-bold text-dark g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ report.total_payouts_disbursed|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Refunded: {{ CURRENCY_SYMBOL }} {{ report.total_refunds_received|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Refundable Advances Due</div>
+                <div class="h4 fw-bold {% if report.outstanding_refundable_advances > 0 %}text-warning{% else %}text-success{% endif %} g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ report.outstanding_refundable_advances|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">{{ report.unrefunded_claims|length }} active advance(s)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Constitutional Benefit Schedule Strip -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center">
+        <span class="small fw-bold text-uppercase text-muted">
+            <i class="bi bi-book me-1 text-success"></i>Constitutional Welfare Benefit Schedule (Live Settings)
+        </span>
+        <a href="{% url 'core:constitution_list' %}" class="small text-decoration-none text-success">View Constitution</a>
+    </div>
+    <div class="card-body py-3">
+        <div class="row g-2">
+            {% for rate in benefit_rates %}
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="border rounded p-2 h-100 bg-light bg-opacity-50">
+                    <div class="small text-muted lh-sm mb-1">{{ rate.label }}</div>
+                    <div class="fw-bold text-dark g10-money">{{ CURRENCY_SYMBOL }} {{ rate.amount|floatformat:2|intcomma }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Active Interim Welfare Committees -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-people-fill me-2 text-success"></i>Active Interim Welfare Committees
+        </h3>
+        <div class="d-flex gap-2">
+            {% if can_form_welfare_committee %}
+            <a href="{% url 'welfare:committee_create' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Form Interim Committee
+            </a>
+            {% endif %}
+            <a href="{% url 'welfare:committee_list' %}" class="btn btn-outline-secondary btn-sm">All Committees</a>
+        </div>
+    </div>
+    <div class="card-body">
+        {% if active_committees %}
+        <div class="row g-3">
+            {% for committee in active_committees %}
+            <div class="col-12 col-md-6">
+                <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <a href="{% url 'welfare:committee_detail' committee.pk %}" class="fw-bold text-decoration-none text-dark">
+                                {{ committee.name }}
+                            </a>
+                            <span class="badge text-bg-success">{{ committee.committee_code }}</span>
+                        </div>
+                        <p class="small text-muted mb-2">{{ committee.mandate|default:"Review and coordinate member welfare claims." }}</p>
+                        <div class="small">
+                            {% for ap in committee.memberships.all %}
+                            <span class="badge text-bg-light border text-dark me-1 mb-1">
+                                {{ ap.member.full_name }} ({{ ap.get_role_display }})
+                            </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-2">
+                        Formed {{ committee.formed_date|date:"d M Y" }} by Chairperson
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted small">
+            No active Interim Welfare Committee at the moment.
+            {% if can_form_welfare_committee %}
+            Use <strong>Form Interim Committee</strong> above when an admission or bereavement requires a dedicated review team.
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Welfare Claims Register -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-clipboard2-pulse me-2 text-danger"></i>Welfare Claims &amp; Refund Tracking
+        </h3>
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+            <select name="event_type" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Event Types</option>
+                {% for val, label in event_choices %}
+                <option value="{{ val }}" {% if current_event == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+            {% if current_status or current_event %}
+            <a href="{% url 'welfare:dashboard' %}" class="btn btn-link btn-sm text-decoration-none">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Claim #</th>
+                    <th>Member</th>
+                    <th>Event / Beneficiary</th>
+                    <th>Date</th>
+                    <th class="text-end">Entitled</th>
+                    <th class="text-end">Refunded</th>
+                    <th class="text-end">Refund Due</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for claim in claims %}
+                <tr>
+                    <td class="fw-semibold">
+                        <a href="{% url 'welfare:claim_detail' claim.pk %}" class="text-decoration-none">
+                            {{ claim.claim_number }}
+                        </a>
+                    </td>
+                    <td>
+                        <div class="fw-medium">{{ claim.member.full_name }}</div>
+                        <div class="text-muted">{{ claim.member.member_number }}</div>
+                    </td>
+                    <td>
+                        <div>{{ claim.get_event_type_display }}</div>
+                        <div class="text-muted">Beneficiary: {{ claim.beneficiary_name }}</div>
+                    </td>
+                    <td class="text-nowrap">{{ claim.event_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ claim.entitled_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ claim.total_refunded|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-semibold {% if claim.refund_balance_outstanding > 0 %}text-danger{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ claim.refund_balance_outstanding|floatformat:2|intcomma }}
+                    </td>
+                    <td>
+                        <span class="badge text-bg-{{ claim.status_badge_class }}">{{ claim.get_status_display }}</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'welfare:claim_detail' claim.pk %}" class="btn btn-outline-secondary btn-sm">View</a>
+                        {% if can_record_money and claim.refund_balance_outstanding > 0 %}
+                        <a href="{% url 'welfare:claim_refund' claim.pk %}" class="btn btn-outline-success btn-sm">Refund</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">No welfare claims found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

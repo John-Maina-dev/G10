@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Interim Welfare Committees | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Interim Welfare Committees{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-people-fill text-success me-2"></i>Interim Welfare Committees
+            </h2>
+            <p class="small text-muted mb-0">
+                Per constitution, the Chairperson may form an Interim Welfare Committee to verify claims and coordinate support.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'welfare:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Welfare</a>
+            {% if can_form_welfare_committee %}
+            <a href="{% url 'welfare:committee_create' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Form Interim Committee
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Committee Name</th>
+                    <th>Appointed Members</th>
+                    <th>Formed</th>
+                    <th>Claims</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for committee in committees %}
+                <tr>
+                    <td class="fw-semibold"><code>{{ committee.committee_code }}</code></td>
+                    <td>
+                        <div class="fw-semibold">{{ committee.name }}</div>
+                        {% if committee.mandate %}
+                        <div class="text-muted text-truncate" style="max-width: 300px;">{{ committee.mandate }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for ap in committee.memberships.all %}
+                        <span class="badge text-bg-light border text-dark me-1 mb-1">
+                            {{ ap.member.full_name }} ({{ ap.get_role_display }})
+                        </span>
+                        {% endfor %}
+                    </td>
+                    <td class="text-nowrap">{{ committee.formed_date|date:"d M Y" }}</td>
+                    <td>{{ committee.claims.count }}</td>
+                    <td>
+                        {% if committee.is_active %}
+                        <span class="badge text-bg-success">Active</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">Dissolved {{ committee.dissolved_date|date:"d M Y" }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'welfare:committee_detail' committee.pk %}" class="btn btn-outline-secondary btn-sm">View</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No Interim Welfare Committees have been formed yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}New Investment Project | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Create Investment Project &amp; Project Account{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-building-add text-success me-2"></i>New Investment Project &amp; Dedicated Bank Account
+                </h2>
+                <a href="{% url 'investments:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <h3 class="h6 fw-bold text-success mb-3">1. Project Scope &amp; Capital Target</h3>
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-md-8">
+                            <label class="form-label fw-medium" for="{{ form.name.id_for_label }}">Project Name</label>
+                            {{ form.name }}
+                            {% if form.name.errors %}<div class="text-danger small mt-1">{{ form.name.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium" for="{{ form.category.id_for_label }}">Category</label>
+                            {{ form.category }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.location.id_for_label }}">Location</label>
+                            {{ form.location }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.target_capital.id_for_label }}">Target Project Sum ({{ CURRENCY_CODE }})</label>
+                            {{ form.target_capital }}
+                            {% if form.target_capital.help_text %}<div class="form-text">{{ form.target_capital.help_text }}</div>{% endif %}
+                            {% if form.target_capital.errors %}<div class="text-danger small mt-1">{{ form.target_capital.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.scope_summary.id_for_label }}">{{ form.scope_summary.label }}</label>
+                            {{ form.scope_summary }}
+                            {% if form.scope_summary.errors %}<div class="text-danger small mt-1">{{ form.scope_summary.errors }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    <hr>
+                    <h3 class="h6 fw-bold text-success mb-3">2. Separate Project Bank Account &amp; Appointed Signatories</h3>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.bank_name.id_for_label }}">Bank Institution</label>
+                            {{ form.bank_name }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.branch.id_for_label }}">Branch</label>
+                            {{ form.branch }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.account_name.id_for_label }}">Account Name</label>
+                            {{ form.account_name }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.account_number.id_for_label }}">Account Number</label>
+                            {{ form.account_number }}
+                            {% if form.account_number.errors %}<div class="text-danger small mt-1">{{ form.account_number.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.required_signatories_count.id_for_label }}">Required Signatories to Transact</label>
+                            {{ form.required_signatories_count }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.opened_date.id_for_label }}">Account Opening Date</label>
+                            {{ form.opened_date }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">{{ form.initial_signatories.label }}</label>
+                            <div class="border rounded p-3 bg-light bg-opacity-50 small" style="max-height: 220px; overflow-y: auto;">
+                                {{ form.initial_signatories }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'investments:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">
+                            <i class="bi bi-check2-circle me-1"></i>Create Project &amp; Account
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

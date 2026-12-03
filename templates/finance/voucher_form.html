@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Raise Payment Voucher | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Raise Payment Voucher (3 Signatories Required){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0"><i class="bi bi-file-earmark-plus text-success me-2"></i>New Payment Voucher</h2>
+                <a href="{% url 'finance:voucher_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-8">
+                            <label class="form-label fw-medium">Payee Name</label>
+                            {{ form.payee_name }}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium">Voucher Date</label>
+                            {{ form.voucher_date }}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium">Amount ({{ CURRENCY_CODE }})</label>
+                            {{ form.amount }}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium">{{ form.bank_account.label }}</label>
+                            {{ form.bank_account }}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium">Payment Method</label>
+                            {{ form.payment_method }}
+                        </div>
+                        <div class="col-12 col-md-7">
+                            <label class="form-label fw-medium">{{ form.debit_account.label }}</label>
+                            {{ form.debit_account }}
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label class="form-label fw-medium">Invoice / Reference</label>
+                            {{ form.payment_reference }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Supporting Document (Optional)</label>
+                            {{ form.supporting_document }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Purpose / Description</label>
+                            {{ form.description }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'finance:voucher_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">Submit for 3 Signatory Approvals</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

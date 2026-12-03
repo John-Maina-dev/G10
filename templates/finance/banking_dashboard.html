@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Banking &amp; General Ledger | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Banking, Double-Entry General Ledger &amp; Signatories{% endblock %}
+
+{% block content %}
+<!-- Top Header & Quick Links -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-bank text-success me-2"></i>I&amp;M Bank Kitale &amp; Double-Entry General Ledger
+            </h2>
+            <p class="small text-muted mb-0">
+                Chart of Accounts auto-posted from every module &bull;
+                3-of-4 Signatory Payment Vouchers &bull;
+                Petty Cash &bull; Bank Reconciliation &bull; Annual Financial Report.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'finance:voucher_list' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-file-earmark-check me-1"></i>Payment Vouchers
+            </a>
+            <a href="{% url 'finance:petty_cash' %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-wallet2 me-1"></i>Petty Cash
+            </a>
+            <a href="{% url 'finance:operating_list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-receipt me-1"></i>Income &amp; Expenses
+            </a>
+            <a href="{% url 'finance:reconciliation_list' %}" class="btn btn-outline-info text-dark btn-sm">
+                <i class="bi bi-check2-all me-1"></i>Bank Reconciliation
+            </a>
+            <a href="{% url 'finance:annual_report' %}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-file-earmark-bar-graph me-1"></i>Annual Financial Report
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Key GL Balances -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">1010 Main I&amp;M Bank Kitale</div>
+                <div class="h4 fw-bold text-success g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ main_bank_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">1020 Project Bank Account</div>
+                <div class="h4 fw-bold text-primary g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ project_bank_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">1030 Petty Cash Imprest</div>
+                <div class="h4 fw-bold text-dark g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ petty_cash_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">1100 Loans Receivable</div>
+                <div class="h4 fw-bold text-warning g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ loans_receivable_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Constitutional 4-Seat Main Bank Signatories (Any 3 Sign) -->
+    <div class="col-12 col-lg-5">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-pen me-2 text-success"></i>I&amp;M Bank Signatories (Any 3 of 4 Sign)</h3>
+                <span class="badge text-bg-light border text-dark">3-of-4 Mandate</span>
+            </div>
+            <div class="card-body small">
+                <ul class="list-group list-group-flush border rounded mb-3">
+                    {% for sig in signatories %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-2">
+                        <div>
+                            <div class="fw-semibold">{{ sig.display_name }}</div>
+                            <div class="text-muted">{{ sig.get_seat_display }}{% if sig.bank_mandate_reference %} &bull; {{ sig.bank_mandate_reference }}{% endif %}</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            {% if sig.is_active %}
+                            <span class="badge text-bg-success">Active</span>
+                            {% if can_enact_governance %}
+                            <form method="post" action="{% url 'finance:signatory_remove' sig.pk %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Remove</button>
+                            </form>
+                            {% endif %}
+                            {% else %}
+                            <span class="badge text-bg-secondary">Removed</span>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% empty %}
+                    <li class="list-group-item text-muted text-center py-3">No main bank signatories appointed yet.</li>
+                    {% endfor %}
+                </ul>
+
+                {% if can_enact_governance %}
+                <form method="post" action="{% url 'finance:signatory_appoint' %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-6">
+                        <label class="form-label small mb-1">Seat</label>
+                        {{ signatory_form.seat }}
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small mb-1">User Account</label>
+                        {{ signatory_form.user }}
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">Bank Mandate Ref (Optional)</label>
+                        {{ signatory_form.bank_mandate_reference }}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-outline-success btn-sm w-100">
+                            <i class="bi bi-person-plus me-1"></i>Appoint Signatory
+                        </button>
+                    </div>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart of Accounts & Live Trial Balance -->
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-columns-reverse me-2 text-primary"></i>Chart of Accounts (Live Balances)</h3>
+                <span class="badge {% if trial_balance.is_balanced %}text-bg-success{% else %}text-bg-danger{% endif %}">
+                    Trial Balance: DR {{ trial_balance.total_debits|floatformat:2|intcomma }} / CR {{ trial_balance.total_credits|floatformat:2|intcomma }}
+                </span>
+            </div>
+            <div class="table-responsive" style="max-height: 410px;">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light sticky-top">
+                        <tr>
+                            <th>Code</th>
+                            <th>Account Name</th>
+                            <th>Type</th>
+                            <th class="text-end">Balance ({{ CURRENCY_CODE }})</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in account_rows %}
+                        <tr>
+                            <td><code>{{ row.account.code }}</code></td>
+                            <td class="fw-medium">{{ row.account.name }}</td>
+                            <td><span class="badge text-bg-light border text-dark">{{ row.account.get_account_type_display }}</span></td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ row.balance|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Double-Entry Journal Entries -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-journal-bookmark-fill me-2 text-success"></i>Recent Double-Entry General Ledger Journals</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Journal #</th>
+                    <th>Date</th>
+                    <th>Module</th>
+                    <th>Description</th>
+                    <th>Double-Entry Postings (DR / CR)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for je in recent_journals %}
+                <tr>
+                    <td><code>{{ je.entry_number }}</code></td>
+                    <td class="text-nowrap">{{ je.entry_date|date:"d M Y" }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ je.source_module }}</span></td>
+                    <td>{{ je.description }}</td>
+                    <td>
+                        {% for ln in je.lines.all %}
+                        <div>
+                            {% if ln.debit > 0 %}
+                            <span class="text-primary fw-semibold">DR</span> <code>{{ ln.account.code }}</code> {{ ln.account.name }}:
+                            <span class="g10-money">{{ CURRENCY_SYMBOL }} {{ ln.debit|floatformat:2|intcomma }}</span>
+                            {% else %}
+                            <span class="text-success fw-semibold ms-2">CR</span> <code>{{ ln.account.code }}</code> {{ ln.account.name }}:
+                            <span class="g10-money">{{ CURRENCY_SYMBOL }} {{ ln.credit|floatformat:2|intcomma }}</span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No journal entries posted yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ plan.plan_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Group Dissolution Plan &amp; Proportional Payouts{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ plan.title }} ({{ plan.plan_code }})</h2>
+                <span class="badge text-bg-{{ plan.status_badge_class }}">{{ plan.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                As of {{ plan.as_of_date|date:"d M Y" }}
+                {% if plan.agm_meeting_reference %}&bull; AGM 2/3 Vote: <strong>{{ plan.votes_in_favor }}/{{ plan.total_eligible_members }}</strong> ({{ plan.agm_meeting_reference }}){% endif %}
+                {% if plan.registrar_approved %}&bull; Registrar Approved: <strong>{{ plan.registrar_reference }}</strong>{% endif %}
+            </div>
+        </div>
+        <div class="d-flex gap-2 d-print-none">
+            <a href="{% url 'governance:dissolution_calculator' %}" class="btn btn-outline-secondary btn-sm">Calculator</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">Print Dissolution Schedule</button>
+        </div>
+    </div>
+</div>
+
+<!-- Constitutional Gates: AGM 2/3 Vote -> Registrar Approval -> Treasurer Execution -->
+{% if plan.status == 'DRAFT' and can_enact_governance %}
+<div class="card g10-card bg-white border-primary border-opacity-25 mb-4 d-print-none">
+    <div class="card-header bg-primary bg-opacity-10 py-3">
+        <h3 class="h6 fw-bold mb-0 text-primary">Step 1: Record AGM 2/3 Majority Dissolution Vote (AGM Only)</h3>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'governance:dissolution_agm_vote' plan.pk %}" class="row g-3">
+            {% csrf_token %}
+            <div class="col-12">
+                <div class="form-check">
+                    {{ agm_vote_form.is_agm }}
+                    <label class="form-check-label small fw-medium">{{ agm_vote_form.is_agm.label }}</label>
+                </div>
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-medium">AGM Reference</label>
+                {{ agm_vote_form.agm_meeting_reference }}
+            </div>
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-medium">AGM Date</label>
+                {{ agm_vote_form.agm_date }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-medium">Eligible Members</label>
+                {{ agm_vote_form.total_eligible_members }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-medium">{{ agm_vote_form.votes_in_favor.label }}</label>
+                {{ agm_vote_form.votes_in_favor }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-medium">Against</label>
+                {{ agm_vote_form.votes_against }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-medium">Abstained</label>
+                {{ agm_vote_form.votes_abstained }}
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary btn-sm">Record AGM 2/3 Dissolution Vote</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if plan.status == 'AGM_APPROVED' and can_enact_governance %}
+<div class="card g10-card bg-white border-warning border-opacity-50 mb-4 d-print-none">
+    <div class="card-header bg-warning bg-opacity-10 py-3">
+        <h3 class="h6 fw-bold mb-0">Step 2a: Submit AGM Dissolution Resolution to Registrar of Societies</h3>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'governance:dissolution_submit_registrar' plan.pk %}" enctype="multipart/form-data" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Registrar Filing Reference</label>
+                {{ registrar_submission_form.registrar_submission_reference }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-medium">Submission Date</label>
+                {{ registrar_submission_form.registrar_submitted_date }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-medium">Filing Bundle Upload</label>
+                {{ registrar_submission_form.registrar_submission_document }}
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-warning text-dark btn-sm w-100">Submit Filing</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if plan.status == 'AGM_APPROVED' or plan.status == 'SUBMITTED_TO_REGISTRAR' %}
+{% if can_enact_governance %}
+<div class="card g10-card bg-white border-info border-opacity-50 mb-4 d-print-none">
+    <div class="card-header bg-info bg-opacity-10 py-3">
+        <h3 class="h6 fw-bold mb-0">Step 2b: Record Registrar of Societies Approval</h3>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'governance:dissolution_registrar' plan.pk %}" enctype="multipart/form-data" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Registrar Approval Reference</label>
+                {{ registrar_form.registrar_reference }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-medium">Approval Date</label>
+                {{ registrar_form.registrar_approval_date }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-medium">Stamped Approval Letter</label>
+                {{ registrar_form.registrar_approval_document }}
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-primary btn-sm w-100">Record Approval</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endif %}
+
+{% if plan.status != 'EXECUTED' and plan.status != 'CANCELLED' and can_enact_governance %}
+<div class="card g10-card bg-white border-secondary border-opacity-25 mb-4 d-print-none">
+    <div class="card-body py-2">
+        <form method="post" action="{% url 'governance:dissolution_cancel' plan.pk %}" class="row g-2 align-items-center">
+            {% csrf_token %}
+            <div class="col-md-9">{{ cancel_form.reason }}</div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-outline-danger btn-sm w-100">Cancel Dissolution Plan</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if plan.status == 'REGISTRAR_APPROVED' and can_record_money %}
+<div class="card g10-card bg-white border-danger border-opacity-50 mb-4 d-print-none">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h3 class="h6 fw-bold text-danger mb-1">Step 3: Execute Proportional Dissolution Refunds (Treasurer Only)</h3>
+            <p class="small text-muted mb-0">
+                Both AGM 2/3 majority AND Registrar of Societies approval are verified. Executing settles proportional share and investment refunds across all members.
+            </p>
+        </div>
+        <form method="post" action="{% url 'governance:dissolution_execute' plan.pk %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm"
+                    onclick="return confirm('Execute final group dissolution refunds now?');">
+                Execute Dissolution Payouts
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Member Payout Schedule -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Proportional Dissolution Payout Schedule</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member / Recipient</th>
+                    <th class="text-end">Share %</th>
+                    <th class="text-end">Proportional Shares</th>
+                    <th class="text-end">Proportional Investments</th>
+                    <th class="text-end">Obligations</th>
+                    <th class="text-end">Net Dissolution Payout</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mp in plan.member_payouts.all %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ mp.recipient_label }}</div>
+                        <div class="text-muted">{{ mp.member.member_number }}</div>
+                    </td>
+                    <td class="text-end">{{ mp.share_proportion_pct|floatformat:2 }}%</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ mp.proportional_share_refund|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ mp.proportional_investment_refund|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ mp.obligations_deducted|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ mp.net_dissolution_payout|floatformat:2|intcomma }}</td>
+                    <td>
+                        {% if mp.is_paid %}
+                        <span class="badge text-bg-success">Paid {{ mp.paid_date|date:"d M Y" }}</span>
+                        {% else %}
+                        <span class="badge text-bg-light border text-muted">Scheduled</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td>Totals</td>
+                    <td class="text-end">100.00%</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ plan.distributable_share_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ plan.distributable_investments_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ plan.total_obligations_deducted|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ plan.total_net_payout|floatformat:2|intcomma }}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

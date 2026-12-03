@@ -1,0 +1,31 @@
+{
+  "name": "G-10 Self Help Group Management System",
+  "short_name": "G-10 Kitale",
+  "description": "G-10 Self Help Group (Kitale, Kenya) — Shares, Loans, Welfare, Investments, Governance & Reports",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B1F4D",
+  "theme_color": "#0B1F4D",
+  "icons": [
+    {
+      "src": "/static/img/g10-logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/img/g10-logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/img/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
+

@@ -1,0 +1,9 @@
+<div class="g10-empty-state">
+    <div class="g10-empty-state-icon"><i class="bi {{ icon|default:'bi-inbox' }}"></i></div>
+    <h3 class="h6 fw-bold mb-1 text-dark">{{ title|default:"No records found" }}</h3>
+    <p class="small text-muted mb-3">{{ message|default:"Try adjusting your search or filter criteria." }}</p>
+    {% if action_url and action_label %}
+    <a href="{{ action_url }}" class="btn btn-g10 btn-sm">{{ action_label }}</a>
+    {% endif %}
+</div>
+

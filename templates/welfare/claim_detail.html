@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ claim.claim_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Welfare Claim Dossier{% endblock %}
+
+{% block content %}
+<!-- Claim Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ claim.claim_number }}</h2>
+                <span class="badge text-bg-{{ claim.status_badge_class }}">{{ claim.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                <strong>{{ claim.get_event_type_display }}</strong> &bull;
+                Member: <a href="{% url 'members:detail' claim.member.pk %}" class="text-decoration-none">{{ claim.member.full_name }} ({{ claim.member.member_number }})</a> &bull;
+                Event Date: {{ claim.event_date|date:"d M Y" }}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'welfare:dashboard' %}" class="btn btn-outline-secondary btn-sm">All Claims</a>
+            {% if can_record_money and claim.refund_balance_outstanding > 0 %}
+            <a href="{% url 'welfare:claim_refund' claim.pk %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-arrow-return-left me-1"></i>Record Refund Installment
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Financial Summary Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Constitutional Entitlement</div>
+                <div class="h5 fw-bold g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ claim.entitled_amount|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Disbursed Amount</div>
+                <div class="h5 fw-bold text-primary g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ claim.disbursed_amount|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Total Refunded</div>
+                <div class="h5 fw-bold text-success g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ claim.total_refunded|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-muted">Refund Balance Due</div>
+                <div class="h5 fw-bold {% if claim.refund_balance_outstanding > 0 %}text-danger{% else %}text-success{% endif %} g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ claim.refund_balance_outstanding|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if claim.disbursed_amount > 0 %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body py-3">
+        <div class="d-flex justify-content-between small mb-1">
+            <span class="fw-semibold">Mandatory Welfare Advance Refund Progress</span>
+            <span class="fw-bold">{{ claim.refund_progress_pct }}%</span>
+        </div>
+        <div class="progress" style="height: 10px;">
+            <div class="progress-bar {% if claim.is_refund_complete %}bg-success{% else %}bg-warning{% endif %}"
+                 role="progressbar"
+                 style="width: {{ claim.refund_progress_pct }}%;"></div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <!-- Left Column: Details & Audit -->
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-info-circle me-2 text-success"></i>Claim Information</h3>
+            </div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4 text-muted">Event Category</dt>
+                    <dd class="col-sm-8 fw-semibold">{{ claim.get_event_type_display }}</dd>
+
+                    <dt class="col-sm-4 text-muted">Beneficiary</dt>
+                    <dd class="col-sm-8">
+                        {{ claim.beneficiary_name }}
+                        {% if claim.beneficiary_relationship %}({{ claim.beneficiary_relationship }}){% endif %}
+                    </dd>
+
+                    <dt class="col-sm-4 text-muted">Hospital / Facility</dt>
+                    <dd class="col-sm-8">{{ claim.hospital_or_facility|default:"—" }}</dd>
+
+                    <dt class="col-sm-4 text-muted">Description</dt>
+                    <dd class="col-sm-8">{{ claim.description|linebreaksbr }}</dd>
+
+                    <dt class="col-sm-4 text-muted">Supporting Document</dt>
+                    <dd class="col-sm-8">
+                        {% if claim.supporting_document %}
+                        <a href="{{ claim.supporting_document.url }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-paperclip me-1"></i>Download Supporting Document
+                        </a>
+                        {% else %}
+                        <span class="text-muted">None uploaded</span>
+                        {% endif %}
+                    </dd>
+
+                    <dt class="col-sm-4 text-muted">Interim Committee</dt>
+                    <dd class="col-sm-8">
+                        {% if claim.interim_committee %}
+                        <a href="{% url 'welfare:committee_detail' claim.interim_committee.pk %}" class="fw-semibold text-decoration-none">
+                            {{ claim.interim_committee.committee_code }} — {{ claim.interim_committee.name }}
+                        </a>
+                        {% else %}
+                        <span class="text-muted">Not assigned to an interim committee</span>
+                        {% endif %}
+                    </dd>
+
+                    {% if claim.approved_by %}
+                    <dt class="col-sm-4 text-muted">Approved By</dt>
+                    <dd class="col-sm-8">
+                        {{ claim.approved_by.display_name }} ({{ claim.approved_at|date:"d M Y, H:i" }})
+                        {% if claim.approval_notes %}<div class="text-muted mt-1">{{ claim.approval_notes }}</div>{% endif %}
+                    </dd>
+                    {% endif %}
+
+                    {% if claim.rejected_by %}
+                    <dt class="col-sm-4 text-muted">Rejected By</dt>
+                    <dd class="col-sm-8 text-danger">
+                        {{ claim.rejected_by.display_name }} ({{ claim.rejected_at|date:"d M Y, H:i" }})
+                        <div class="mt-1">{{ claim.rejection_reason }}</div>
+                    </dd>
+                    {% endif %}
+
+                    {% if claim.disbursed_by %}
+                    <dt class="col-sm-4 text-muted">Payout Audit</dt>
+                    <dd class="col-sm-8">
+                        Disbursed {{ claim.disbursed_date|date:"d M Y" }} by {{ claim.disbursed_by.display_name }}
+                        via {{ claim.get_payout_method_display }}
+                        {% if claim.payout_reference %}(Ref: <code>{{ claim.payout_reference }}</code>){% endif %}
+                    </dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <!-- Refund Installments Table -->
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-arrow-return-left me-2 text-success"></i>Refund Installments (Through Treasurer)</h3>
+                {% if can_record_money and claim.refund_balance_outstanding > 0 %}
+                <a href="{% url 'welfare:claim_refund' claim.pk %}" class="btn btn-outline-success btn-sm">Add Refund</a>
+                {% endif %}
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Receipt #</th>
+                            <th>Date</th>
+                            <th>Remitted By</th>
+                            <th>Method / Ref</th>
+                            <th>Treasurer</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for refund in claim.refunds.all %}
+                        <tr>
+                            <td><code>{{ refund.receipt_number }}</code></td>
+                            <td class="text-nowrap">{{ refund.refund_date|date:"d M Y" }}</td>
+                            <td>{{ refund.payer_member.full_name }}</td>
+                            <td>
+                                {{ refund.get_payment_method_display }}
+                                {% if refund.payment_reference %}<span class="text-muted">({{ refund.payment_reference }})</span>{% endif %}
+                            </td>
+                            <td>{{ refund.received_by.display_name }}</td>
+                            <td class="text-end fw-semibold text-success g10-money">
+                                {{ CURRENCY_SYMBOL }} {{ refund.amount|floatformat:2|intcomma }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-3">No refund installments recorded yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Workflow Actions -->
+    <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+        {% if can_assign_committee and claim.status == 'SUBMITTED' or can_assign_committee and claim.status == 'UNDER_REVIEW' %}
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-people me-2 text-success"></i>Assign Interim Welfare Committee (Chairperson)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'welfare:claim_assign_committee' claim.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Active Committee</label>
+                        {{ assign_committee_form.interim_committee }}
+                    </div>
+                    <button type="submit" class="btn btn-outline-success btn-sm w-100">
+                        Assign Committee for Review
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_approve_claim and claim.status == 'SUBMITTED' or can_approve_claim and claim.status == 'UNDER_REVIEW' %}
+        <div class="card g10-card bg-white border-primary border-opacity-25">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-check2-square me-2 text-primary"></i>Approve or Reject Claim</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'welfare:claim_decision' claim.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Decision</label>
+                        {{ decision_form.decision }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">{{ decision_form.notes.label }}</label>
+                        {{ decision_form.notes }}
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        Submit Decision
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_record_money and claim.status == 'APPROVED' %}
+        <div class="card g10-card bg-white border-success border-opacity-50">
+            <div class="card-header bg-success bg-opacity-10 border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0 text-success">
+                    <i class="bi bi-cash-stack me-2"></i>Treasurer Payout Disbursement
+                </h3>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Disbursing <strong>{{ CURRENCY_SYMBOL }} {{ claim.entitled_amount|floatformat:2|intcomma }}</strong>
+                    to <strong>{{ claim.beneficiary_name }}</strong> will post a <code>WELFARE_PAYOUT</code>
+                    entry and open mandatory refund tracking.
+                </p>
+                <form method="post" action="{% url 'welfare:claim_disburse' claim.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Disbursement Date</label>
+                        {{ disburse_form.disbursed_date }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Payout Method</label>
+                        {{ disburse_form.payout_method }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Payment Reference</label>
+                        {{ disburse_form.payout_reference }}
+                    </div>
+                    <button type="submit" class="btn btn-g10 w-100">
+                        <i class="bi bi-send-check me-1"></i>Disburse Welfare Payout
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

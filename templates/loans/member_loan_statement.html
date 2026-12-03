@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Loan Statement — {{ member.full_name }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Member Loan Statement{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="text-uppercase small fw-bold text-success">{{ GROUP_NAME }} &bull; {{ GROUP_LOCATION }}</div>
+            <h2 class="h4 fw-bold mb-1">Member Loan Statement</h2>
+            <div class="small text-muted">
+                <strong>{{ member.full_name }}</strong> ({{ member.member_number }}) &bull;
+                Generated: {{ statement_date|date:"d M Y, H:i" }} (EAT)
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 d-print-none">
+            <a href="{% url 'members:statement' member.pk %}" class="btn btn-outline-secondary btn-sm">Full Member Statement</a>
+            <a href="{% url 'loans:apply' %}?member={{ member.pk }}" class="btn btn-outline-success btn-sm">Apply for Loan</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Print Loan Statement
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if summary.agm_deductible_loans %}
+<div class="alert alert-danger border small mb-4">
+    <i class="bi bi-exclamation-octagon-fill me-1"></i>
+    <strong>AGM Share Deduction Alert:</strong> {{ summary.agm_deductible_loans|length }} active loan(s)
+    exceed <strong>{{ summary.agm_deduction_months }} months</strong> in arrears and are subject to share deduction at the AGM.
+</div>
+{% endif %}
+
+<!-- Borrowing Capacity & Portfolio Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">{{ CONSTITUTION.LOAN_BACKDATE_MONTHS }}-Mo Backdated Shares</div>
+                <div class="h4 fw-bold text-success g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.backdated_shares|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Cutoff: {{ summary.backdate_cutoff_date|date:"d M Y" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Unsecured Long-Term Cap</div>
+                <div class="h4 fw-bold text-info g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.unsecured_long_term_limit|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Mode: <code>{{ summary.interpretation_mode }}</code></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Loan Balance Due</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_outstanding|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Principal: {{ summary.outstanding_principal|floatformat:2|intcomma }} |
+                    Penalty: {{ summary.outstanding_penalties|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Repaid (All Loans)</div>
+                <div class="h4 fw-bold g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_repaid|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">{{ summary.active_loans_count }} active / {{ summary.loans|length }} total</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loans Table -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-cash-coin me-2 text-success"></i>Member Loans History</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Loan No.</th>
+                    <th>Type &amp; Tenure</th>
+                    <th class="text-end">Approved</th>
+                    <th class="text-end">Fee (0.5%)</th>
+                    <th class="text-end">Principal Repaid</th>
+                    <th class="text-end">Interest Paid</th>
+                    <th class="text-end">Penalties Due</th>
+                    <th class="text-end">Total Balance</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for loan in summary.loans %}
+                <tr>
+                    <td>
+                        <a href="{% url 'loans:detail' loan.pk %}" class="fw-semibold text-decoration-none">{{ loan.loan_number }}</a>
+                        <div class="text-muted">{{ loan.application_date|date:"d M Y" }}</div>
+                    </td>
+                    <td>
+                        {{ loan.get_loan_type_display }}
+                        <div class="text-muted">{{ loan.tenure_months }}m @ {{ loan.interest_rate_pct }}%</div>
+                    </td>
+                    <td class="text-end g10-money">{{ loan.approved_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ loan.processing_fee_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">
+                        {{ loan.principal_repaid|floatformat:2|intcomma }}
+                        <div class="text-muted">({{ loan.principal_repaid_percentage }}%)</div>
+                    </td>
+                    <td class="text-end g10-money">{{ loan.interest_repaid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if loan.outstanding_penalties > 0 %}text-danger fw-semibold{% endif %}">
+                        {{ loan.outstanding_penalties|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money fw-bold text-primary">{{ loan.total_outstanding|floatformat:2|intcomma }}</td>
+                    <td><span class="badge text-bg-{{ loan.status_badge_class }}">{{ loan.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">No loans recorded for this member.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

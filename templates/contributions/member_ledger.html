@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Ledger — {{ member.full_name }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Member Contribution Ledger{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">{{ member.full_name }} ({{ member.member_number }})</h2>
+            <div class="small text-muted">
+                {{ member.get_membership_type_display }} &bull;
+                Joined {{ member.date_joined|date:"d M Y" }} &bull;
+                Status: <span class="badge text-bg-{{ member.status_badge_class }}">{{ member.get_status_display }}</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'members:detail' member.pk %}" class="btn btn-outline-secondary btn-sm">Profile</a>
+            <a href="{% url 'members:statement' member.pk %}" class="btn btn-outline-success btn-sm">Statement</a>
+            {% if can_record_money %}
+            <a href="{% url 'contributions:record_payment' %}?member={{ member.pk }}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-cash-stack me-1"></i>Record Payment
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Automatic 3-Month Default Flag Warning -->
+{% if summary.active_default_flag %}
+<div class="alert alert-danger border d-flex align-items-start gap-2 mb-4 small">
+    <i class="bi bi-exclamation-octagon-fill fs-5 mt-1"></i>
+    <div>
+        <strong>Automatic {{ CONSTITUTION.SHARE_DEFAULT_EXPULSION_MONTHS }}-Month Default Flag Active:</strong>
+        This member has missed <strong>{{ summary.active_default_flag.missed_months_count }}</strong> monthly share
+        contribution(s) without valid reason (<code>{{ summary.active_default_flag.missed_periods }}</code>) —
+        Share Arrears: <strong>{{ CURRENCY_SYMBOL }} {{ summary.active_default_flag.total_share_arrears|floatformat:2|intcomma }}</strong>,
+        Penalty Arrears: <strong>{{ CURRENCY_SYMBOL }} {{ summary.active_default_flag.total_penalty_arrears|floatformat:2|intcomma }}</strong>.
+    </div>
+</div>
+{% endif %}
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Share Capital</div>
+                <div class="h4 fw-bold text-success g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_shares|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Entry + Monthly Shares</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">{{ summary.backdate_months }}-Month Backdated Shares</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.backdated_shares|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Loan base as of {{ summary.backdate_cutoff_date|date:"d M Y" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Welfare Contributed</div>
+                <div class="h4 fw-bold g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.welfare_paid|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Arrears: {{ CURRENCY_SYMBOL }} {{ summary.welfare_arrears|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Share &amp; Penalty Arrears</div>
+                <div class="h4 fw-bold {% if summary.total_arrears > 0 %}text-danger{% else %}text-success{% endif %} g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_arrears|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Penalties unpaid: {{ CURRENCY_SYMBOL }} {{ summary.penalty_arrears|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Entry Share Installment Schedule -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar2-check me-2 text-success"></i>Entry Share Schedule</h3>
+            <small class="text-muted">
+                Required: {{ CURRENCY_SYMBOL }} {{ entry_account.total_required|floatformat:2|intcomma }} &bull;
+                Paid: {{ CURRENCY_SYMBOL }} {{ entry_account.amount_paid|floatformat:2|intcomma }} &bull;
+                Balance: {{ CURRENCY_SYMBOL }} {{ entry_account.balance_outstanding|floatformat:2|intcomma }} &bull;
+                Deadline: {{ entry_account.due_date|date:"d M Y" }}
+            </small>
+        </div>
+        <span class="badge {% if entry_account.status == 'COMPLETED' %}text-bg-success{% elif entry_account.status == 'OVERDUE' %}text-bg-danger{% else %}text-bg-warning text-dark{% endif %}">
+            {{ entry_account.get_status_display }} ({{ entry_account.progress_percentage }}%)
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Type</th>
+                    <th>Due Date</th>
+                    <th class="text-end">Amount Due</th>
+                    <th class="text-end">Amount Paid</th>
+                    <th class="text-end">Remaining</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inst in entry_installments %}
+                <tr>
+                    <td>{% if inst.installment_type == 'DEPOSIT' %}Deposit{% else %}#{{ inst.installment_number }}{% endif %}</td>
+                    <td>{{ inst.get_installment_type_display }}</td>
+                    <td>{{ inst.due_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ inst.amount_due|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ inst.amount_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ inst.balance_remaining|floatformat:2|intcomma }}</td>
+                    <td>
+                        <span class="badge {% if inst.status == 'PAID' %}text-bg-success{% elif inst.status == 'OVERDUE' %}text-bg-danger{% else %}text-bg-light border text-dark{% endif %}">
+                            {{ inst.get_status_display }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Monthly Share Obligations & Penalties -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-piggy-bank me-2 text-success"></i>Monthly Share Obligations &amp; Penalties</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Period</th>
+                    <th>Due Date</th>
+                    <th class="text-end">Due</th>
+                    <th class="text-end">Paid</th>
+                    <th class="text-end">Penalty</th>
+                    <th class="text-end">Total Arrears</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for obs in monthly_shares %}
+                <tr>
+                    <td class="fw-semibold">{{ obs.period_label }}</td>
+                    <td>{{ obs.due_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ obs.amount_due|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ obs.amount_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if obs.penalty_arrears > 0 %}text-danger{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ obs.penalty_amount|floatformat:2|intcomma }}
+                        {% if obs.penalty_paid > 0 %}<div class="text-muted">Paid: {{ obs.penalty_paid|floatformat:2|intcomma }}</div>{% endif %}
+                    </td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ obs.total_arrears|floatformat:2|intcomma }}</td>
+                    <td>
+                        <span class="badge {% if obs.status == 'PAID' %}text-bg-success{% elif obs.status == 'DEFAULTED' %}text-bg-danger{% elif obs.status == 'EXCUSED' %}text-bg-info{% else %}text-bg-warning text-dark{% endif %}">
+                            {{ obs.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        {% if can_excuse and obs.status != 'PAID' and not obs.valid_reason_excuse %}
+                        <a href="{% url 'contributions:excuse_monthly' obs.pk %}" class="btn btn-outline-secondary btn-sm">
+                            Excuse
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No monthly share obligations recorded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Chronological Member Ledger -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-journal-text me-2 text-success"></i>Chronological Member Ledger</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>Receipt</th>
+                    <th class="text-end">Amount ({{ CURRENCY_CODE }})</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in ledger_entries %}
+                <tr>
+                    <td class="text-nowrap">{{ entry.transaction_date|date:"d M Y" }}</td>
+                    <td>
+                        <span class="badge {% if entry.is_share_capital %}text-bg-success bg-opacity-10 text-success{% elif entry.entry_type == 'DIVIDEND_PAYOUT' or entry.entry_type == 'EXIT_SHARE_REFUND' %}text-bg-success text-white{% elif entry.entry_type == 'WELFARE' or entry.entry_type == 'WELFARE_REFUND' %}text-bg-primary bg-opacity-10 text-primary{% elif entry.entry_type == 'WELFARE_PAYOUT' %}text-bg-warning text-dark{% elif entry.entry_type == 'INVESTMENT_CONTRIBUTION' or entry.entry_type == 'INVESTMENT_PROFIT_PAYOUT' %}text-bg-warning bg-opacity-25 text-dark{% elif entry.entry_type == 'LOAN_DISBURSEMENT' or entry.entry_type == 'LOAN_REPAYMENT' or entry.entry_type == 'LOAN_PROCESSING_FEE' or entry.entry_type == 'LOAN_TOP_UP_OFFSET' %}text-bg-info bg-opacity-25 text-dark{% else %}text-bg-danger bg-opacity-10 text-danger{% endif %}">
+                            {{ entry.get_entry_type_display }}
+                        </span>
+                    </td>
+                    <td>{{ entry.description }}</td>
+                    <td>
+                        {% if entry.receipt %}
+                        <a href="{% url 'contributions:receipt_detail' entry.receipt.pk %}" class="text-decoration-none fw-medium">
+                            {{ entry.receipt.receipt_number }}
+                        </a>
+                        <a href="{% url 'contributions:receipt_pdf' entry.receipt.pk %}" target="_blank" class="ms-1 text-muted" title="Printable PDF">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                        </a>
+                        {% elif entry.reference_code %}
+                        <code>{{ entry.reference_code }}</code>
+                        {% else %}
+                        <span class="text-muted">&mdash;</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-semibold g10-money">{{ CURRENCY_SYMBOL }} {{ entry.amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No ledger entries recorded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

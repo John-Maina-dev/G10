@@ -1,0 +1,31 @@
+# Core Framework & Configuration
+Django==6.1.3
+asgiref==3.13.0
+sqlparse==0.6.1
+python-dotenv==1.2.4
+tzdata==2026.6
+pillow==13.0.0
+reportlab==5.1.3
+openpyxl==3.1.5
+et-xmlfile==2.0.0
+cryptography==51.0.0
+charset-normalizer==3.5.3
+whitenoise==6.12.0
+
+# Production WSGI Server (install one depending on OS)
+# Linux / macOS:
+# gunicorn>=23.0
+# Windows Server:
+# waitress>=3.0
+
+# Optional Database & Cache Drivers (uncomment when switching from SQLite/file cache in .env)
+# PostgreSQL:
+# psycopg[binary]>=3.2
+#
+# MySQL / MariaDB:
+# mysqlclient>=2.2
+# (Alternative pure-Python MySQL driver: PyMySQL>=1.1)
+#
+# Redis multi-worker cache:
+# redis>=5.2
+

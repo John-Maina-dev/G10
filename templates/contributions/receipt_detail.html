@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% load static humanize %}
+
+{% block title %}Receipt {{ receipt.receipt_number }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Official Treasurer Receipt{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
+            <a href="{% url 'contributions:member_ledger' receipt.member.pk %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Member Ledger
+            </a>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+                    <i class="bi bi-printer me-1"></i>Print Page
+                </button>
+                <a href="{% url 'contributions:receipt_pdf' receipt.pk %}" target="_blank" class="btn btn-g10 btn-sm">
+                    <i class="bi bi-file-pdf me-1"></i>Open Printable PDF
+                </a>
+                <a href="{% url 'contributions:receipt_pdf' receipt.pk %}?download=1" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-download me-1"></i>Download PDF
+                </a>
+            </div>
+        </div>
+
+        <div class="card g10-card">
+            <div class="card-header py-3 text-white d-flex justify-content-between align-items-center" style="background-color: #0B1F4D; border-bottom: 3px solid #2563EB;">
+                <div class="d-flex align-items-center gap-3">
+                    <img src="{% static 'img/g10-logo.svg' %}" alt="G-10 Emblem" width="44" height="44">
+                    <div>
+                        <div class="fw-bold fs-5">{{ GROUP_NAME }}</div>
+                        <small style="color: #DBEAFE;">{{ GROUP_LOCATION }} &bull; {{ CONSTITUTION.BANK_ACCOUNT_INSTITUTION }}</small>
+                    </div>
+                </div>
+                <div class="text-end">
+                    <div class="small text-uppercase" style="color: #DBEAFE;">Official Receipt</div>
+                    <div class="fw-bold fs-5">{{ receipt.receipt_number }}</div>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 small mb-4">
+                    <div class="col-12 col-md-6">
+                        <div class="text-muted">Received From</div>
+                        <div class="fw-bold">{{ receipt.member.full_name }} ({{ receipt.member.member_number }})</div>
+                        <div class="text-muted">{{ receipt.member.phone }} &bull; {{ receipt.member.email }}</div>
+                    </div>
+                    <div class="col-12 col-md-6 text-md-end">
+                        <div><span class="text-muted">Date:</span> <strong>{{ receipt.receipt_date|date:"d M Y" }}</strong></div>
+                        <div><span class="text-muted">Method:</span> {{ receipt.get_payment_method_display }}</div>
+                        <div><span class="text-muted">Reference:</span> {{ receipt.payment_reference|default:"—" }}</div>
+                    </div>
+                </div>
+
+                <div class="table-responsive mb-4">
+                    <table class="table table-bordered align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Description</th>
+                                <th>Period</th>
+                                <th class="text-end">Amount ({{ CURRENCY_CODE }})</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in entries %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+                                <td>{{ entry.description }}</td>
+                                <td>{{ entry.period_label }}</td>
+                                <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ entry.amount|floatformat:2|intcomma }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot class="table-light">
+                            <tr>
+                                <th colspan="3" class="text-end">TOTAL RECEIVED</th>
+                                <th class="text-end g10-money text-success fs-6">
+                                    {{ CURRENCY_SYMBOL }} {{ receipt.total_amount|floatformat:2|intcomma }}
+                                </th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                {% if receipt.notes %}
+                <p class="small text-muted mb-3"><strong>Notes:</strong> {{ receipt.notes }}</p>
+                {% endif %}
+
+                <div class="d-flex justify-content-between align-items-end pt-3 border-top small">
+                    <div>
+                        <div class="text-muted">Issued By ({{ receipt.issued_by.get_role_display }})</div>
+                        <div class="fw-semibold">{{ receipt.issued_by.display_name }}</div>
+                    </div>
+                    <div class="text-muted">Recorded {{ receipt.created_at|date:"d M Y, H:i" }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

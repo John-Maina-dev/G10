@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Record Contribution Payment | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Contribution Payment (Treasurer){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-9">
+        <div class="alert alert-success bg-opacity-10 border small d-flex align-items-center gap-2 mb-3">
+            <i class="bi bi-shield-check text-success fs-5"></i>
+            <div>
+                <strong>Treasurer Cashbook Control:</strong> Recording this payment automatically updates
+                the member's ledger, entry share installments / monthly obligations, and issues a
+                sequentially numbered printable PDF receipt.
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Issue Numbered Contribution Receipt</h2>
+                <a href="{% url 'contributions:overview' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i>Back
+                </a>
+            </div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">
+                        {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.member.id_for_label }}" class="form-label small fw-medium">
+                                Member <span class="text-danger">*</span>
+                            </label>
+                            {{ form.member }}
+                            {% for err in form.member.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.payment_date.id_for_label }}" class="form-label small fw-medium">
+                                Payment Date <span class="text-danger">*</span>
+                            </label>
+                            {{ form.payment_date }}
+                            {% for err in form.payment_date.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.payment_method.id_for_label }}" class="form-label small fw-medium">
+                                Payment Method <span class="text-danger">*</span>
+                            </label>
+                            {{ form.payment_method }}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.payment_reference.id_for_label }}" class="form-label small fw-medium">
+                                Bank / M-Pesa Reference
+                            </label>
+                            {{ form.payment_reference }}
+                        </div>
+
+                        <div class="col-6 col-md-2">
+                            <label for="{{ form.period_month.id_for_label }}" class="form-label small fw-medium">
+                                For Month
+                            </label>
+                            {{ form.period_month }}
+                        </div>
+
+                        <div class="col-6 col-md-2">
+                            <label for="{{ form.period_year.id_for_label }}" class="form-label small fw-medium">
+                                Year
+                            </label>
+                            {{ form.period_year }}
+                        </div>
+
+                        <div class="col-12"><hr class="my-1"><span class="small fw-bold text-uppercase text-muted">Payment Allocations ({{ CURRENCY_CODE }})</span></div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.entry_share_amount.id_for_label }}" class="form-label small fw-medium">
+                                {{ form.entry_share_amount.label }}
+                            </label>
+                            {{ form.entry_share_amount }}
+                            <div class="form-text small">
+                                Auto-allocates to Deposit ({{ CURRENCY_SYMBOL }} {{ CONSTITUTION.JOINING_CASH_DEPOSIT|floatformat:2|intcomma }}) then scheduled balance installments.
+                            </div>
+                            {% for err in form.entry_share_amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.monthly_share_amount.id_for_label }}" class="form-label small fw-medium">
+                                {{ form.monthly_share_amount.label }}
+                            </label>
+                            {{ form.monthly_share_amount }}
+                            <div class="form-text small">
+                                Constitutional minimum: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_SHARE_CONTRIBUTION|floatformat:2|intcomma }} / month.
+                            </div>
+                            {% for err in form.monthly_share_amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.welfare_amount.id_for_label }}" class="form-label small fw-medium">
+                                {{ form.welfare_amount.label }}
+                            </label>
+                            {{ form.welfare_amount }}
+                            <div class="form-text small">
+                                Constitutional levy: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_WELFARE_CONTRIBUTION|floatformat:2|intcomma }} / month.
+                            </div>
+                            {% for err in form.welfare_amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.penalty_amount.id_for_label }}" class="form-label small fw-medium">
+                                {{ form.penalty_amount.label }}
+                            </label>
+                            {{ form.penalty_amount }}
+                            <div class="form-text small">
+                                Default penalty rate: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.FINE_MONTHLY_SHARE_DEFAULT|floatformat:2|intcomma }} per missed month.
+                            </div>
+                            {% for err in form.penalty_amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.notes.id_for_label }}" class="form-label small fw-medium">Notes</label>
+                            {{ form.notes }}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'contributions:overview' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-receipt me-1"></i>Record Payment &amp; Generate Receipt
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

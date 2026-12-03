@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="alert alert-warning border small d-flex align-items-center gap-2 mb-3">
+            <i class="bi bi-lock-fill"></i>
+            <div>
+                <strong>Confidential Filing:</strong> Next of Kin records for
+                <strong>{{ member.full_name }} ({{ member.member_number }})</strong>
+                are strictly restricted to the Secretary and the member.
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                <h2 class="h6 fw-bold mb-0">{{ page_title }}</h2>
+                <a href="{% url 'members:detail' member.pk %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Profile
+                </a>
+            </div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">
+                        {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-7">
+                            <label for="{{ form.full_name.id_for_label }}" class="form-label small fw-medium">
+                                Nominee Full Name <span class="text-danger">*</span>
+                            </label>
+                            {{ form.full_name }}
+                            {% for error in form.full_name.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label for="{{ form.relationship.id_for_label }}" class="form-label small fw-medium">
+                                Relationship <span class="text-danger">*</span>
+                            </label>
+                            {{ form.relationship }}
+                            {% for error in form.relationship.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.id_number.id_for_label }}" class="form-label small fw-medium">
+                                ID / Passport Number
+                            </label>
+                            {{ form.id_number }}
+                            {% for error in form.id_number.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.phone.id_for_label }}" class="form-label small fw-medium">
+                                Phone Number <span class="text-danger">*</span>
+                            </label>
+                            {{ form.phone }}
+                            {% for error in form.phone.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.allocation_percentage.id_for_label }}" class="form-label small fw-medium">
+                                Allocation (%) <span class="text-danger">*</span>
+                            </label>
+                            {{ form.allocation_percentage }}
+                            {% for error in form.allocation_percentage.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.email.id_for_label }}" class="form-label small fw-medium">
+                                Email Address
+                            </label>
+                            {{ form.email }}
+                            {% for error in form.email.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.address.id_for_label }}" class="form-label small fw-medium">
+                                Physical / Postal Address
+                            </label>
+                            {{ form.address }}
+                            {% for error in form.address.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-6">
+                            <div class="form-check">
+                                {{ form.is_primary }}
+                                <label class="form-check-label small fw-medium" for="{{ form.is_primary.id_for_label }}">
+                                    Primary Next of Kin
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-6">
+                            <div class="form-check">
+                                {{ form.is_trustee }}
+                                <label class="form-check-label small fw-medium" for="{{ form.is_trustee.id_for_label }}">
+                                    Designated Trustee
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.notes.id_for_label }}" class="form-label small fw-medium">
+                                Confidential Notes
+                            </label>
+                            {{ form.notes }}
+                            {% for error in form.notes.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'members:detail' member.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-shield-check me-1"></i>{% if is_create %}Record Confidentially{% else %}Save Changes{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

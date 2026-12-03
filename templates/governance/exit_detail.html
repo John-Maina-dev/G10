@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}{{ exit_record.exit_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Membership Exit Dossier &amp; Refund Settlement{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ exit_record.exit_code }}</h2>
+                <span class="badge text-bg-{{ exit_record.status_badge_class }}">{{ exit_record.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                <strong>{{ exit_record.member.full_name }}</strong> ({{ exit_record.member.member_number }}) &bull;
+                {{ exit_record.get_exit_type_display }}
+                {% if exit_record.effective_date %}&bull; Effective: {{ exit_record.effective_date|date:"d M Y" }}{% endif %}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 d-print-none">
+            <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Governance Hub</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Print Settlement Sheet
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Refund Breakdown & Audit Details -->
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-success"></i>Constitutional Share Refund Breakdown</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">Gross Member Share Capital</td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ exit_record.gross_shares|floatformat:2|intcomma }}</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Exit Deduction ({{ exit_record.exit_deduction_pct|floatformat:2 }}%)</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ exit_record.exit_deduction_amount|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Outstanding Loans</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ exit_record.outstanding_loans|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unpaid Fines</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ exit_record.unpaid_fines|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unpaid Monthly Share Default Penalties</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ exit_record.share_penalty_arrears|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr>
+                            <td>Less: Unrefunded Welfare Advances</td>
+                            <td class="text-end g10-money text-danger">({{ CURRENCY_SYMBOL }} {{ exit_record.welfare_advances_outstanding|floatformat:2|intcomma }})</td>
+                        </tr>
+                        <tr class="table-success fw-bold">
+                            <td>Net Share Refund Payable</td>
+                            <td class="text-end g10-money fs-6">{{ CURRENCY_SYMBOL }} {{ exit_record.net_refund_payable|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% if exit_record.member_deficit_owed > 0 %}
+                        <tr class="table-danger fw-bold">
+                            <td>Remaining Deficit Owed by Member / Estate</td>
+                            <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ exit_record.member_deficit_owed|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-text me-2 text-primary"></i>Constitutional Compliance &amp; Audit Details</h3>
+            </div>
+            <div class="card-body small">
+                <dl class="row mb-0">
+                    {% if exit_record.exit_type == 'RESIGNATION' %}
+                    <dt class="col-sm-4 text-muted">Notice Date / Maturity</dt>
+                    <dd class="col-sm-8">
+                        {{ exit_record.notice_date|date:"d M Y" }} &rarr;
+                        <strong>{{ exit_record.effective_date|date:"d M Y" }}</strong> ({{ exit_record.required_notice_months }} months)
+                    </dd>
+                    <dt class="col-sm-4 text-muted">Secretary Receipt</dt>
+                    <dd class="col-sm-8">
+                        {% if exit_record.received_by_secretary %}
+                        Acknowledged by {{ exit_record.received_by_secretary.display_name }} ({{ exit_record.secretary_acknowledged_at|date:"d M Y, H:i" }})
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Pending Secretary Acknowledgement</span>
+                        {% endif %}
+                    </dd>
+                    {% if exit_record.resignation_letter %}
+                    <dt class="col-sm-4 text-muted">Resignation Letter</dt>
+                    <dd class="col-sm-8">
+                        <a href="{{ exit_record.resignation_letter.url }}" target="_blank" class="btn btn-outline-primary btn-sm">Download Letter</a>
+                    </dd>
+                    {% endif %}
+                    {% endif %}
+
+                    {% if exit_record.exit_type == 'EXPULSION' %}
+                    <dt class="col-sm-4 text-muted">2/3 Vote Record</dt>
+                    <dd class="col-sm-8">
+                        {{ exit_record.meeting_reference }} ({{ exit_record.vote_date|date:"d M Y" }}) &mdash;
+                        <strong>{{ exit_record.votes_in_favor }} / {{ exit_record.total_eligible_members }}</strong> in favor
+                    </dd>
+                    {% endif %}
+
+                    {% if exit_record.trigger_summary %}
+                    <dt class="col-sm-4 text-muted">Automatic Trigger</dt>
+                    <dd class="col-sm-8">{{ exit_record.trigger_summary }}</dd>
+                    {% endif %}
+
+                    {% if exit_record.exit_type == 'DEATH' %}
+                    <dt class="col-sm-4 text-muted">Date of Passing / Ref</dt>
+                    <dd class="col-sm-8">{{ exit_record.death_date|date:"d M Y" }} {% if exit_record.death_certificate_ref %}(Ref: {{ exit_record.death_certificate_ref }}){% endif %}</dd>
+                    <dt class="col-sm-4 text-muted">Investment Share Vesting</dt>
+                    <dd class="col-sm-8">
+                        {% if exit_record.investment_shares_vested %}
+                        <span class="badge text-bg-success">Vested to Next of Kin</span>
+                        ({{ CURRENCY_SYMBOL }} {{ exit_record.vested_investments_total|floatformat:2|intcomma }})
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Pending Secretary Next of Kin Vesting</span>
+                        ({{ CURRENCY_SYMBOL }} {{ live_calc.total_invested|floatformat:2|intcomma }} held)
+                        {% endif %}
+                    </dd>
+                    {% endif %}
+
+                    <dt class="col-sm-4 text-muted">Payee / Recipient</dt>
+                    <dd class="col-sm-8 fw-semibold">{{ exit_record.payee_name|default:"—" }}</dd>
+
+                    {% if exit_record.settled_by %}
+                    <dt class="col-sm-4 text-muted">Treasurer Settlement</dt>
+                    <dd class="col-sm-8">
+                        Settled {{ exit_record.settled_date|date:"d M Y" }} by {{ exit_record.settled_by.display_name }}
+                        via {{ exit_record.get_payout_method_display }}
+                        {% if exit_record.payout_reference %}(Ref: <code>{{ exit_record.payout_reference }}</code>){% endif %}
+                    </dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Workflow Actions -->
+    <div class="col-12 col-lg-5 d-flex flex-column gap-3 d-print-none">
+        {% if is_secretary and exit_record.exit_type == 'RESIGNATION' and exit_record.status == 'NOTICE_PENDING' and not exit_record.received_by_secretary %}
+        <div class="card g10-card bg-white border-primary border-opacity-25">
+            <div class="card-body">
+                <h3 class="h6 fw-bold mb-2">Secretary Acknowledgement</h3>
+                <p class="small text-muted">Confirm receipt of the member's written resignation letter to validate the 3-month notice period.</p>
+                <form method="post" action="{% url 'governance:exit_acknowledge' exit_record.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-sm w-100">Acknowledge Written Resignation</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_enact_governance and exit_record.status == 'NOTICE_PENDING' or can_enact_governance and exit_record.status == 'TRIGGERED_REVIEW' %}
+        <div class="card g10-card bg-white border-warning border-opacity-50">
+            <div class="card-body">
+                <h3 class="h6 fw-bold mb-2">
+                    {% if exit_record.exit_type == 'RESIGNATION' %}Finalize Mature Resignation{% else %}Confirm Automatic Loss of Membership{% endif %}
+                </h3>
+                <form method="post" action="{% url 'governance:exit_finalize' exit_record.pk %}" class="mb-2">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-g10 btn-sm w-100">Confirm Exit &amp; Send to Treasurer</button>
+                </form>
+                <form method="post" action="{% url 'governance:exit_dismiss' exit_record.pk %}">
+                    {% csrf_token %}
+                    <input type="text" name="reason" class="form-control form-control-sm mb-2" placeholder="Optional reason to withdraw/dismiss">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm w-100">Withdraw / Dismiss</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_vest_investment_shares and exit_record.exit_type == 'DEATH' and not exit_record.investment_shares_vested %}
+        <div class="card g10-card bg-white border-dark border-opacity-50">
+            <div class="card-body">
+                <h3 class="h6 fw-bold mb-2"><i class="bi bi-shield-lock me-1"></i>Secretary: Confirm Next of Kin &amp; Vest Investments</h3>
+                <p class="small text-muted">
+                    Reads confidential Next of Kin nominations, updates the death refund payee, and vests all investment project holdings to Next of Kin.
+                </p>
+                <form method="post" action="{% url 'governance:exit_vest_investments' exit_record.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-dark btn-sm w-100">Confirm Next of Kin &amp; Vest Shares</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if can_record_money and exit_record.status == 'APPROVED_FOR_SETTLEMENT' %}
+        <div class="card g10-card bg-white border-success border-opacity-50">
+            <div class="card-header bg-success bg-opacity-10 border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0 text-success"><i class="bi bi-cash-stack me-2"></i>Treasurer Exit Refund Settlement</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:exit_settle' exit_record.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Settlement Date</label>
+                        {{ settle_form.settled_date }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">{{ settle_form.payee_name.label }}</label>
+                        {{ settle_form.payee_name }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Payment Method</label>
+                        {{ settle_form.payout_method }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Payment Reference</label>
+                        {{ settle_form.payout_reference }}
+                    </div>
+                    <button type="submit" class="btn btn-g10 w-100">Settle Exit Refund &amp; Close Share Account</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

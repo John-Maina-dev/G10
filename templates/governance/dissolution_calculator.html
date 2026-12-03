@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Dissolution Calculator | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Group Dissolution Proportional Refund Calculator{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-pie-chart text-warning me-2"></i>Dissolution Calculator (Shares &amp; Investments in Proportion)
+            </h2>
+            <p class="small text-muted mb-0">
+                Per constitution: dissolution occurs <strong>only at an AGM by 2/3 majority with Registrar of Societies approval</strong>,
+                refunding all shares and investment holdings strictly in proportion.
+            </p>
+        </div>
+        <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Governance</a>
+    </div>
+</div>
+
+<!-- Pool Override Preview & Save Plan Form -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-sliders me-2 text-success"></i>Distributable Share &amp; Project Liquidation Pools</h3>
+    </div>
+    <div class="card-body">
+        <form method="get" class="row g-3 mb-4">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">Distributable Share Pool ({{ CURRENCY_CODE }})</label>
+                <input type="number" step="0.01" name="distributable_share_pool"
+                       value="{{ preview.distributable_share_pool }}" class="form-control form-control-sm">
+                <div class="form-text">Book total shares: {{ CURRENCY_SYMBOL }} {{ preview.total_member_shares_basis|floatformat:2|intcomma }}</div>
+            </div>
+            {% for pp in preview.project_pools %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-medium">{{ pp.project.project_code }} Liquidation Value ({{ CURRENCY_CODE }})</label>
+                <input type="number" step="0.01" name="project_pool_{{ pp.project.pk }}"
+                       value="{{ pp.distributable_amount }}" class="form-control form-control-sm">
+                <div class="form-text">Contributed basis: {{ CURRENCY_SYMBOL }} {{ pp.total_contributed_basis|floatformat:2|intcomma }}</div>
+            </div>
+            {% endfor %}
+            <div class="col-12">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Recalculate Proportional Preview</button>
+            </div>
+        </form>
+
+        {% if can_create_plan %}
+        <hr>
+        <form method="post" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-medium">Save as Draft AGM Dissolution Plan</label>
+                {{ plan_form.title }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-medium">As Of Date</label>
+                {{ plan_form.as_of_date }}
+            </div>
+            <div class="col-6 col-md-4">
+                <input type="hidden" name="distributable_share_pool" value="{{ preview.distributable_share_pool }}">
+                {% for pp in preview.project_pools %}
+                <input type="hidden" name="project_pool_{{ pp.project.pk }}" value="{{ pp.distributable_amount }}">
+                {% endfor %}
+                <button type="submit" class="btn btn-g10 btn-sm w-100">
+                    <i class="bi bi-save me-1"></i>Save Draft Dissolution Plan
+                </button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Live Proportional Breakdown Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-table me-2 text-primary"></i>Live Proportional Dissolution Refund Schedule</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member / Recipient</th>
+                    <th class="text-end">Shares Basis</th>
+                    <th class="text-end">Share %</th>
+                    <th class="text-end">Proportional Shares</th>
+                    <th class="text-end">Investments Basis</th>
+                    <th class="text-end">Proportional Investments</th>
+                    <th class="text-end">Obligations</th>
+                    <th class="text-end">Net Refund</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in preview.member_rows %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ row.recipient_label }}</div>
+                        <div class="text-muted">{{ row.member.member_number }}</div>
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.member_shares_basis|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ row.share_proportion_pct|floatformat:2 }}%</td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ row.proportional_share_refund|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.member_investments_basis|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ row.proportional_investment_refund|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ row.obligations_deducted|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ row.net_dissolution_payout|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No member shares or investments on record.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td>Totals</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ preview.total_member_shares_basis|floatformat:2|intcomma }}</td>
+                    <td class="text-end">100.00%</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ preview.distributable_share_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ preview.total_investments_basis|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ preview.distributable_investments_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ preview.total_obligations_deducted|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ preview.total_net_payout|floatformat:2|intcomma }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

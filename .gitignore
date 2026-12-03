@@ -1,0 +1,50 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Environment variables (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Django local database, media uploads, backups & collected static files
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+backups/
+media/*
+!media/.gitkeep
+staticfiles/
+
+# Logs, runtime caches & exported onboarding credentials
+*.log
+logs/
+cache/
+data/*_credentials*.csv
+local_settings.py
+
+# Test & coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+

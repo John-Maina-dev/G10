@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}Amend {{ setting.label }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Constitutional Amendment (2/3 Rule){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-9">
+        <div class="alert alert-warning border small d-flex align-items-start gap-2 mb-3">
+            <i class="bi bi-shield-exclamation fs-5 mt-1"></i>
+            <div>
+                <strong>2/3 Constitutional Amendment Rule:</strong> Amending any G-10 rule requires
+                approval by at least <strong>two-thirds (2/3)</strong> of eligible voting members
+                at a General Meeting (and Registrar of Societies approval). Every change is recorded
+                permanently in the amendment history.
+            </div>
+        </div>
+
+        <div class="card g10-card bg-white mb-4">
+            <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">{{ setting.label }}</h2>
+                    <small class="text-muted"><code>{{ setting.key }}</code> &bull; {{ setting.clause_reference }}</small>
+                </div>
+                <a href="{% url 'core:constitution_list' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i>All Rules
+                </a>
+            </div>
+            <div class="card-body">
+                <!-- Current Active Value Summary -->
+                <div class="bg-light border rounded p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <div>
+                        <div class="text-muted">Current Active Value (v{{ setting.version }})</div>
+                        <div class="h5 fw-bold text-success g10-money mb-0">{{ setting.formatted_value }}</div>
+                    </div>
+                    <div class="text-md-end">
+                        <div class="text-muted">Value Type: <strong>{{ setting.get_value_type_display }}</strong></div>
+                        <div class="text-muted">Effective Since: <strong>{{ setting.effective_date|date:"d M Y" }}</strong></div>
+                    </div>
+                </div>
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger small">
+                        {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.new_value.id_for_label }}" class="form-label small fw-medium">
+                                New Value {% if setting.unit %}({{ setting.unit }}){% endif %} <span class="text-danger">*</span>
+                            </label>
+                            {{ form.new_value }}
+                            <div class="form-text small">
+                                Current raw value: <code>{{ setting.raw_value }}</code>
+                            </div>
+                            {% for err in form.new_value.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="{{ form.amendment_date.id_for_label }}" class="form-label small fw-medium">
+                                Amendment Meeting Date <span class="text-danger">*</span>
+                            </label>
+                            {{ form.amendment_date }}
+                            {% for err in form.amendment_date.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-7">
+                            <label for="{{ form.meeting_reference.id_for_label }}" class="form-label small fw-medium">
+                                General Meeting / AGM Reference <span class="text-danger">*</span>
+                            </label>
+                            {{ form.meeting_reference }}
+                            {% for err in form.meeting_reference.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-5">
+                            <label for="{{ form.approver_names.id_for_label }}" class="form-label small fw-medium">
+                                Approving Officers / Signatories
+                            </label>
+                            {{ form.approver_names }}
+                            {% for err in form.approver_names.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <!-- 2/3 Majority Vote Tally Section -->
+                        <div class="col-12">
+                            <hr class="my-2">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="small fw-bold text-uppercase text-muted">
+                                    General Meeting Vote Tally (2/3 Majority Required)
+                                </span>
+                                <span id="twoThirdsStatus" class="badge text-bg-light border text-muted">
+                                    Enter eligible members &amp; votes in favor
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label for="{{ form.total_eligible_members.id_for_label }}" class="form-label small fw-medium">
+                                Eligible Members <span class="text-danger">*</span>
+                            </label>
+                            {{ form.total_eligible_members }}
+                            {% for err in form.total_eligible_members.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label for="{{ form.votes_in_favor.id_for_label }}" class="form-label small fw-medium">
+                                Votes In Favor <span class="text-danger">*</span>
+                            </label>
+                            {{ form.votes_in_favor }}
+                            {% for err in form.votes_in_favor.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label for="{{ form.votes_against.id_for_label }}" class="form-label small fw-medium">
+                                Votes Against
+                            </label>
+                            {{ form.votes_against }}
+                            {% for err in form.votes_against.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label for="{{ form.votes_abstained.id_for_label }}" class="form-label small fw-medium">
+                                Abstained
+                            </label>
+                            {{ form.votes_abstained }}
+                            {% for err in form.votes_abstained.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <!-- Registrar of Societies Section -->
+                        <div class="col-12">
+                            <hr class="my-2">
+                            <span class="small fw-bold text-uppercase text-muted">
+                                Registrar of Societies Filing
+                            </span>
+                        </div>
+
+                        <div class="col-12 col-md-4 d-flex align-items-center">
+                            <div class="form-check mt-2">
+                                {{ form.registrar_approved }}
+                                <label class="form-check-label small fw-medium" for="{{ form.registrar_approved.id_for_label }}">
+                                    Registrar Approval Received
+                                </label>
+                                {% for err in form.registrar_approved.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.registrar_reference.id_for_label }}" class="form-label small fw-medium">
+                                Registrar Reference No.
+                            </label>
+                            {{ form.registrar_reference }}
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="{{ form.registrar_approval_date.id_for_label }}" class="form-label small fw-medium">
+                                Registrar Approval Date
+                            </label>
+                            {{ form.registrar_approval_date }}
+                        </div>
+
+                        <div class="col-12">
+                            <label for="{{ form.reason.id_for_label }}" class="form-label small fw-medium">
+                                Amendment Rationale <span class="text-danger">*</span>
+                            </label>
+                            {{ form.reason }}
+                            {% for err in form.reason.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'core:constitution_list' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">
+                            <i class="bi bi-check2-circle me-1"></i>Enact Version {{ setting.version|add:"1" }} Amendment
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const eligibleInput = document.getElementById("id_total_eligible_members");
+    const favorInput = document.getElementById("id_votes_in_favor");
+    const badge = document.getElementById("twoThirdsStatus");
+    if (!eligibleInput || !favorInput || !badge) return;
+
+    function updatePreview() {
+        const eligible = parseInt(eligibleInput.value, 10);
+        const favor = parseInt(favorInput.value, 10);
+        if (!eligible || eligible <= 0 || isNaN(favor) || favor < 0) {
+            badge.className = "badge text-bg-light border text-muted";
+            badge.textContent = "Enter eligible members & votes in favor";
+            return;
+        }
+        const needed = Math.ceil((eligible * 2) / 3);
+        const pct = ((favor / eligible) * 100).toFixed(2);
+        if (favor * 3 >= eligible * 2 && favor <= eligible) {
+            badge.className = "badge text-bg-success";
+            badge.textContent = `2/3 Majority Met: ${favor}/${eligible} (${pct}%) — Min needed: ${needed}`;
+        } else {
+            badge.className = "badge text-bg-danger";
+            badge.textContent = `Below 2/3 Threshold: ${favor}/${eligible} (${pct}%) — Need at least ${needed}`;
+        }
+    }
+
+    eligibleInput.addEventListener("input", updatePreview);
+    favorInput.addEventListener("input", updatePreview);
+    updatePreview();
+});
+</script>
+{% endblock %}
+

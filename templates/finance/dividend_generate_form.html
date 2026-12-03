@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Generate Dividend Schedule | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Generate Annual Dividend Schedule{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-calculator text-success me-2"></i>Prepare Annual Dividend Schedule for AGM Approval
+                </h2>
+                <a href="{% url 'finance:dividend_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info small mb-4">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Generating a <strong>Draft Schedule</strong> computes the exact pool (loan interest + penalties for the year),
+                    weighs each member strictly by their share contributions during that year, scans &gt;{{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }}-month
+                    loan arrears for AGM share deduction, and previews loan/share arrears offsets <strong>without modifying any ledgers</strong>
+                    until the schedule is approved at the AGM and paid out by the Treasurer.
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.financial_year.id_for_label }}">Financial Year</label>
+                            {{ form.financial_year }}
+                            {% if form.financial_year.errors %}<div class="text-danger small mt-1">{{ form.financial_year.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.as_of_date.id_for_label }}">{{ form.as_of_date.label }}</label>
+                            {{ form.as_of_date }}
+                            <div class="form-text">Arrears and AGM &gt;6-month deductions are assessed as of this date.</div>
+                            {% if form.as_of_date.errors %}<div class="text-danger small mt-1">{{ form.as_of_date.errors }}</div>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'finance:dividend_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">
+                            <i class="bi bi-play-circle me-1"></i>Generate Draft Dividend Schedule
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Shares &amp; Contributions | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Shares &amp; Contributions{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Shares, Entry Schedules &amp; Welfare Contributions</h2>
+        <p class="text-muted small mb-0">
+            Monthly share: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_SHARE_CONTRIBUTION|floatformat:2|intcomma }} (due before month end) &bull;
+            Welfare: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_WELFARE_CONTRIBUTION|floatformat:2|intcomma }} &bull;
+            Default penalty: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.FINE_MONTHLY_SHARE_DEFAULT|floatformat:2|intcomma }}.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'contributions:receipt_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-receipt me-1"></i>Receipts
+        </a>
+        {% if can_view_all %}
+        <a href="{% url 'contributions:arrears' %}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-exclamation-triangle me-1"></i>Arrears &amp; Flags
+        </a>
+        {% endif %}
+        {% if can_record_money %}
+        <a href="{% url 'contributions:record_payment' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-cash-stack me-1"></i>Record Payment
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if can_view_all %}
+<!-- Group KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Share Capital</div>
+                <div class="h4 fw-bold text-success g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ group_totals.total_share_capital|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Welfare Pool Collected</div>
+                <div class="h4 fw-bold text-primary g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ group_totals.total_welfare_collected|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Past-Due Arrears</div>
+                <div class="h4 fw-bold text-danger g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ group_totals.total_arrears|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">3-Month Default Flags</div>
+                <div class="h4 fw-bold {% if group_totals.active_flags_count %}text-danger{% else %}text-success{% endif %} mb-0">
+                    {{ group_totals.active_flags_count }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Period Filter & Treasurer Controls -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-end gap-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label for="id_month" class="form-label small fw-medium mb-1">Month</label>
+                <select id="id_month" name="month" class="form-select form-select-sm">
+                    {% for m_val, m_label in month_choices %}
+                    <option value="{{ m_val }}" {% if selected_month == m_val %}selected{% endif %}>{{ m_label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label for="id_year" class="form-label small fw-medium mb-1">Year</label>
+                <input type="number" id="id_year" name="year" value="{{ selected_year }}" min="2019" max="2100" class="form-control form-control-sm" style="width: 96px;">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-success btn-sm">View Period</button>
+            </div>
+        </form>
+
+        {% if can_record_money %}
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="{% url 'contributions:generate_obligations' %}" class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="year" value="{{ selected_year }}">
+                <input type="hidden" name="month" value="{{ selected_month }}">
+                <button type="submit" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-calendar-plus me-1"></i>Generate {{ selected_period_label }} Bills
+                </button>
+            </form>
+            <form method="post" action="{% url 'contributions:assess_defaults' %}" class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-shield-exclamation me-1"></i>Run Month-End Default Check
+                </button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Monthly Member Status Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-table me-2 text-success"></i>Active Members &mdash; {{ selected_period_label }}
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th>Monthly Share ({{ selected_period_label }})</th>
+                    <th>Welfare ({{ selected_period_label }})</th>
+                    <th class="text-end">Total Shares</th>
+                    <th class="text-end">{{ CONSTITUTION.LOAN_BACKDATE_MONTHS }}-Mo Backdated</th>
+                    <th class="text-end">Arrears</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in member_rows %}
+                <tr>
+                    <td>
+                        <a href="{% url 'contributions:member_ledger' row.member.pk %}" class="fw-semibold text-decoration-none text-dark">
+                            {{ row.member.full_name }}
+                        </a>
+                        <div class="text-muted">
+                            {{ row.member.member_number }}
+                            {% if row.active_flag %}
+                            <span class="badge text-bg-danger ms-1">{{ row.active_flag.missed_months_count }}m Flag</span>
+                            {% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if row.monthly_share %}
+                        <div class="g10-money">{{ CURRENCY_SYMBOL }} {{ row.monthly_share.amount_paid|floatformat:2|intcomma }} / {{ row.monthly_share.amount_due|floatformat:2|intcomma }}</div>
+                        <span class="badge {% if row.monthly_share.status == 'PAID' %}text-bg-success{% elif row.monthly_share.status == 'DEFAULTED' %}text-bg-danger{% elif row.monthly_share.status == 'EXCUSED' %}text-bg-info{% else %}text-bg-warning text-dark{% endif %}">
+                            {{ row.monthly_share.get_status_display }}
+                        </span>
+                        {% else %}
+                        <span class="text-muted">Not billed</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if row.welfare %}
+                        <div class="g10-money">{{ CURRENCY_SYMBOL }} {{ row.welfare.amount_paid|floatformat:2|intcomma }} / {{ row.welfare.amount_due|floatformat:2|intcomma }}</div>
+                        <span class="badge {% if row.welfare.status == 'PAID' %}text-bg-success{% elif row.welfare.status == 'OVERDUE' %}text-bg-danger{% else %}text-bg-warning text-dark{% endif %}">
+                            {{ row.welfare.get_status_display }}
+                        </span>
+                        {% else %}
+                        <span class="text-muted">Not billed</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-semibold g10-money text-success">
+                        {{ CURRENCY_SYMBOL }} {{ row.total_shares|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money">
+                        {{ CURRENCY_SYMBOL }} {{ row.backdated_shares|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money {% if row.total_arrears > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ row.total_arrears|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'contributions:member_ledger' row.member.pk %}" class="btn btn-outline-success btn-sm">
+                            Ledger
+                        </a>
+                        {% if can_record_money %}
+                        <a href="{% url 'contributions:record_payment' %}?member={{ row.member.pk }}" class="btn btn-g10 btn-sm">
+                            Pay
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No active members registered yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Recent Receipts -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-receipt me-2 text-success"></i>Recent Treasurer Receipts</h3>
+        <a href="{% url 'contributions:receipt_list' %}" class="small text-success text-decoration-none">View all &rarr;</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Receipt No.</th>
+                    <th>Member</th>
+                    <th>Date</th>
+                    <th>Method</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">PDF</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rct in recent_receipts %}
+                <tr>
+                    <td><a href="{% url 'contributions:receipt_detail' rct.pk %}" class="fw-semibold text-decoration-none">{{ rct.receipt_number }}</a></td>
+                    <td>{{ rct.member.full_name }} ({{ rct.member.member_number }})</td>
+                    <td>{{ rct.receipt_date|date:"d M Y" }}</td>
+                    <td>{{ rct.get_payment_method_display }}</td>
+                    <td class="text-end fw-semibold g10-money">{{ CURRENCY_SYMBOL }} {{ rct.total_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'contributions:receipt_pdf' rct.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No receipts issued yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- Personal Member Self-Service View -->
+{% if member_profile %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">My Total Shares</div>
+                <div class="h4 fw-bold text-success g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ member_summary.total_shares|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">{{ member_summary.backdate_months }}-Month Backdated Shares (Loan Base)</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ member_summary.backdated_shares|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">Cutoff: {{ member_summary.backdate_cutoff_date|date:"d M Y" }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">My Past-Due Arrears</div>
+                <div class="h4 fw-bold {% if member_summary.total_arrears > 0 %}text-danger{% else %}text-success{% endif %} g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ member_summary.total_arrears|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="d-flex gap-2">
+    <a href="{% url 'contributions:member_ledger' member_profile.pk %}" class="btn btn-g10 btn-sm">
+        <i class="bi bi-journal-text me-1"></i>Open My Full Contribution Ledger
+    </a>
+    <a href="{% url 'members:statement' member_profile.pk %}" class="btn btn-outline-success btn-sm">
+        <i class="bi bi-file-earmark-text me-1"></i>My Statement
+    </a>
+</div>
+{% else %}
+<div class="alert alert-info small">
+    Your user account is not linked to a Member profile yet. Please contact the Secretary or System Admin.
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+

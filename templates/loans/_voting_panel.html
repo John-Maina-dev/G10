@@ -1,0 +1,109 @@
+<div class="card g10-card h-100" id="loanVotingPanel">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Unanimous Member Voting</h3>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge text-bg-{{ loan.status_badge_class }}">{{ loan.get_status_display }}</span>
+            <span class="badge g10-badge-navy">
+                {{ approval_progress.approved_count }} / {{ approval_progress.required_count }} Approved
+            </span>
+        </div>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">
+            {% if loan.excludes_borrower_from_voting %}
+            <strong>Unsecured Loan Rule:</strong> Requires approval from <strong>all active members excluding the borrower</strong> (in borrower's absence).
+            {% else %}
+            <strong>Unanimous Approval Rule:</strong> Requires approval from <strong>all active members</strong>.
+            {% endif %}
+        </p>
+
+        {% if is_borrower_excluded and loan.status == 'VOTING' %}
+        <div class="alert alert-warning py-2 small mb-3">
+            <i class="bi bi-shield-lock me-1"></i>
+            As the borrower of an <strong>Unsecured</strong> loan, you are excluded from voting on this application.
+        </div>
+        {% endif %}
+
+        {% if can_vote %}
+        <!-- One-Tap HTMX Quick Vote Buttons + Optional Comment Form -->
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button"
+                    class="btn btn-success btn-sm"
+                    hx-post="{% url 'loans:vote' loan.pk %}"
+                    hx-vals='{"decision": "APPROVED", "comment": "Quick approved via portal"}'
+                    hx-target="#loanVotingPanel"
+                    hx-swap="outerHTML">
+                <i class="bi bi-hand-thumbs-up me-1"></i>Quick Approve
+            </button>
+            <button type="button"
+                    class="btn btn-outline-danger btn-sm"
+                    hx-post="{% url 'loans:vote' loan.pk %}"
+                    hx-vals='{"decision": "REJECTED", "comment": "Rejected via portal"}'
+                    hx-target="#loanVotingPanel"
+                    hx-swap="outerHTML"
+                    hx-confirm="Reject this loan application? A single rejection blocks unanimous approval.">
+                <i class="bi bi-hand-thumbs-down me-1"></i>Reject
+            </button>
+        </div>
+
+        <form method="post"
+              action="{% url 'loans:vote' loan.pk %}"
+              hx-post="{% url 'loans:vote' loan.pk %}"
+              hx-target="#loanVotingPanel"
+              hx-swap="outerHTML"
+              class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+            {% csrf_token %}
+            <div class="col-4">{{ vote_form.decision }}</div>
+            <div class="col-5">{{ vote_form.comment }}</div>
+            <div class="col-3 d-grid"><button type="submit" class="btn btn-g10 btn-sm">Cast Vote</button></div>
+        </form>
+        {% endif %}
+
+        {% if can_record_money and loan.status == 'APPROVED' %}
+        <form method="post" action="{% url 'loans:disburse' loan.pk %}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+            {% csrf_token %}
+            <div class="col-6 col-md-4">
+                <label class="form-label small mb-1">Disbursement Date</label>
+                {{ disburse_form.disbursement_date }}
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label small mb-1">Method</label>
+                {{ disburse_form.payment_method }}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small mb-1">Bank / Payout Ref</label>
+                {{ disburse_form.payment_reference }}
+            </div>
+            <div class="col-12 d-flex justify-content-between align-items-center mt-2">
+                <div class="form-check small">
+                    {{ disburse_form.activate_immediately }}
+                    <label class="form-check-label" for="{{ disburse_form.activate_immediately.id_for_label }}">
+                        {{ disburse_form.activate_immediately.label }}
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-g10 btn-sm">
+                    <i class="bi bi-check2-circle me-1"></i>Disburse &amp; Post to Ledger
+                </button>
+            </div>
+        </form>
+        {% endif %}
+
+        {% if loan.approval_votes.all %}
+        <ul class="list-group list-group-flush small">
+            {% for v in loan.approval_votes.all %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <strong>{{ v.voter.full_name }}</strong>
+                    <span class="text-muted">&bull; {{ v.voted_at|date:"d M Y, H:i" }}</span>
+                    {% if v.comment %}<div class="text-muted">{{ v.comment }}</div>{% endif %}
+                </div>
+                <span class="badge {% if v.decision == 'APPROVED' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ v.get_decision_display }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="small text-muted">No member votes recorded yet.</div>
+        {% endif %}
+    </div>
+</div>
+

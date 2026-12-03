@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Investments &amp; Projects | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Investments &amp; Project Accounts{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-building text-warning me-2"></i>G-10 Group Investment Projects
+            </h2>
+            <p class="small text-muted mb-0">
+                Standard member contribution: <strong>{{ CURRENCY_SYMBOL }} {{ summary.standard_member_contribution|floatformat:2|intcomma }}</strong> &bull;
+                Start gate: <strong>{{ CURRENCY_SYMBOL }} {{ summary.start_threshold|floatformat:2|intcomma }}</strong> in project account &bull;
+                Single-member cap: <strong>{{ summary.max_member_holding_pct|floatformat:2 }}%</strong> &bull;
+                No deviation after start.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_manage_investments %}
+            <a href="{% url 'investments:project_create' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-plus-circle me-1"></i>New Investment Project
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Portfolio KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Member Capital Contributed</div>
+                <div class="h4 fw-bold text-success g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_member_contributions|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">{{ summary.projects_count }} active project(s)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Project Accounts Funded</div>
+                <div class="h4 fw-bold text-primary g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_project_account_capital|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Liquid cash: {{ CURRENCY_SYMBOL }} {{ summary.total_project_account_cash|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Net Realized Project Profit</div>
+                <div class="h4 fw-bold {% if summary.total_net_profit >= 0 %}text-success{% else %}text-danger{% endif %} g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ summary.total_net_profit|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    Distributed: {{ CURRENCY_SYMBOL }} {{ summary.total_profits_distributed|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="text-muted small">Commenced (Scope Locked)</div>
+                <div class="h4 fw-bold text-dark mb-1">{{ summary.commenced_projects_count }}</div>
+                <div class="small text-muted">No-deviation lock active</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Projects Table -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-briefcase me-2 text-success"></i>Investment Projects Register
+        </h3>
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+            <select name="category" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Categories</option>
+                {% for val, label in category_choices %}
+                <option value="{{ val }}" {% if current_category == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="form-select form-select-sm" style="width: auto;">
+                <option value="">All Statuses</option>
+                {% for val, label in status_choices %}
+                <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Filter</button>
+            {% if current_status or current_category %}
+            <a href="{% url 'investments:dashboard' %}" class="btn btn-link btn-sm text-decoration-none">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Project</th>
+                    <th>Separate Account</th>
+                    <th class="text-end">Member Equity</th>
+                    <th class="text-end">Project Account Funded</th>
+                    <th>Start Gate ({{ CURRENCY_SYMBOL }} 5M)</th>
+                    <th class="text-end">Net Profit</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for project in projects %}
+                <tr>
+                    <td>
+                        <a href="{% url 'investments:project_detail' project.pk %}" class="fw-bold text-decoration-none text-dark">
+                            {{ project.name }}
+                        </a>
+                        <div class="text-muted">
+                            <code>{{ project.project_code }}</code> &bull; {{ project.get_category_display }}
+                            {% if project.location %}&bull; {{ project.location }}{% endif %}
+                        </div>
+                    </td>
+                    <td>
+                        {% if project.project_account %}
+                        <div class="fw-medium">{{ project.project_account.account_number }}</div>
+                        <div class="text-muted">{{ project.project_account.bank_name }}</div>
+                        {% else %}
+                        <span class="text-muted">Not configured</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ project.total_member_contributions|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ project.project_account_funded_capital|floatformat:2|intcomma }}</td>
+                    <td style="min-width: 140px;">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span>{{ project.start_threshold_progress_pct }}%</span>
+                            {% if project.is_start_threshold_met %}
+                            <span class="text-success fw-semibold">Met</span>
+                            {% else %}
+                            <span class="text-muted">Pending</span>
+                            {% endif %}
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar {% if project.is_start_threshold_met %}bg-success{% else %}bg-info{% endif %}"
+                                 style="width: {{ project.start_threshold_progress_pct }}%;"></div>
+                        </div>
+                    </td>
+                    <td class="text-end g10-money {% if project.net_profit >= 0 %}text-success{% else %}text-danger{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ project.net_profit|floatformat:2|intcomma }}
+                    </td>
+                    <td>
+                        <span class="badge text-bg-{{ project.status_badge_class }}">{{ project.get_status_display }}</span>
+                        {% if project.is_scope_locked %}
+                        <div class="small text-success mt-1"><i class="bi bi-lock-fill me-1"></i>No-Deviation</div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'investments:project_detail' project.pk %}" class="btn btn-outline-secondary btn-sm">Open</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No investment projects registered yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

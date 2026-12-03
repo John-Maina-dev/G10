@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Welfare Fund Balance Report | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Welfare Fund Balance Report{% endblock %}
+
+{% block content %}
+<!-- Printable Report Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="text-uppercase small fw-bold text-success">{{ GROUP_NAME }} &bull; {{ GROUP_LOCATION }}</div>
+            <h2 class="h4 fw-bold mb-1">Welfare Fund Balance &amp; Reconciliation Report</h2>
+            <div class="small text-muted">
+                As of <strong>{{ report.as_of_date|date:"d M Y" }}</strong> &bull;
+                Monthly Welfare Levy: <strong>{{ CURRENCY_SYMBOL }} {{ report.monthly_welfare_rate|floatformat:2|intcomma }}</strong> / member &bull;
+                Currency: {{ CURRENCY_CODE }}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+            <form method="get" class="d-flex align-items-center gap-2">
+                <label class="small text-muted text-nowrap mb-0" for="as_of_date">As of:</label>
+                <input type="date" id="as_of_date" name="as_of" value="{{ as_of_input }}" class="form-control form-control-sm">
+                <button type="submit" class="btn btn-outline-secondary btn-sm">Update</button>
+            </form>
+            <a href="{% url 'welfare:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            <button type="button" class="btn btn-g10 btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Print Report
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Executive Reconciliation Statement -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-calculator me-2 text-success"></i>Welfare Fund Accounting Reconciliation
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Line Item</th>
+                    <th>Accounting Basis</th>
+                    <th class="text-end">Amount ({{ CURRENCY_CODE }})</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="fw-semibold">Monthly Welfare Contributions Collected</td>
+                    <td class="text-muted">All Treasurer-receipted <code>WELFARE</code> ledger entries up to {{ report.as_of_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money text-success fw-semibold">
+                        {{ CURRENCY_SYMBOL }} {{ report.total_contributions_collected|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-semibold">Less: Welfare Advances Disbursed ({{ report.disbursed_claims_count }} claim{{ report.disbursed_claims_count|pluralize }})</td>
+                    <td class="text-muted">Sick/admitted &amp; bereavement payouts paid out by Treasurer</td>
+                    <td class="text-end g10-money text-danger">
+                        ({{ CURRENCY_SYMBOL }} {{ report.total_payouts_disbursed|floatformat:2|intcomma }})
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-semibold">Plus: Welfare Refunds Collected</td>
+                    <td class="text-muted">Constitutional refunds remitted back through the Treasurer</td>
+                    <td class="text-end g10-money text-success">
+                        {{ CURRENCY_SYMBOL }} {{ report.total_refunds_received|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                <tr class="table-success fw-bold">
+                    <td>Net Welfare Fund Cash Balance</td>
+                    <td class="fw-normal text-muted">Collected &minus; Disbursed + Refunded (available liquid welfare cash)</td>
+                    <td class="text-end g10-money fs-6">
+                        {{ CURRENCY_SYMBOL }} {{ report.net_cash_balance|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-semibold">Plus: Outstanding Refundable Advances Receivable</td>
+                    <td class="text-muted">Disbursed welfare payouts still being refunded by members</td>
+                    <td class="text-end g10-money text-warning fw-semibold">
+                        {{ CURRENCY_SYMBOL }} {{ report.outstanding_refundable_advances|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                <tr class="table-light fw-bold">
+                    <td>Total Welfare Fund Equity (Cash + Refundable Receivables)</td>
+                    <td class="fw-normal text-muted">Reconciles 100% to cumulative monthly welfare collections</td>
+                    <td class="text-end g10-money">
+                        {{ CURRENCY_SYMBOL }} {{ report.total_fund_equity|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="text-muted">Memo: Past-Due Monthly Welfare Contribution Arrears</td>
+                    <td class="text-muted">Unpaid past-due Ksh {{ report.monthly_welfare_rate|floatformat:2|intcomma }} monthly bills</td>
+                    <td class="text-end g10-money {% if report.monthly_contribution_arrears > 0 %}text-danger fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ report.monthly_contribution_arrears|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Breakdown by Welfare Event Category -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-pie-chart me-2 text-primary"></i>Payout &amp; Refund Breakdown by Constitutional Category
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Welfare Category</th>
+                    <th class="text-end">Constitutional Rate</th>
+                    <th class="text-end">Disbursed Claims</th>
+                    <th class="text-end">Total Disbursed</th>
+                    <th class="text-end">Total Refunded</th>
+                    <th class="text-end">Outstanding Refund</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.by_event_type %}
+                <tr>
+                    <td class="fw-medium">{{ row.label }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.entitled_rate|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ row.claims_count }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.total_disbursed|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ row.total_refunded|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money {% if row.outstanding_refund > 0 %}text-danger fw-semibold{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ row.outstanding_refund|floatformat:2|intcomma }}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Unrefunded Welfare Advances Register -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-hourglass-split me-2 text-warning"></i>Outstanding Refundable Welfare Advances
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Claim #</th>
+                    <th>Member</th>
+                    <th>Category</th>
+                    <th>Disbursed Date</th>
+                    <th class="text-end">Disbursed</th>
+                    <th class="text-end">Refunded</th>
+                    <th class="text-end">Balance Due</th>
+                    <th class="text-end d-print-none">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for claim in report.unrefunded_claims %}
+                <tr>
+                    <td>
+                        <a href="{% url 'welfare:claim_detail' claim.pk %}" class="fw-semibold text-decoration-none">
+                            {{ claim.claim_number }}
+                        </a>
+                    </td>
+                    <td>{{ claim.member.full_name }} ({{ claim.member.member_number }})</td>
+                    <td>{{ claim.get_event_type_display }}</td>
+                    <td>{{ claim.disbursed_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ claim.disbursed_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ claim.total_refunded|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger fw-semibold">
+                        {{ CURRENCY_SYMBOL }} {{ claim.refund_balance_outstanding|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end d-print-none">
+                        {% if can_record_money %}
+                        <a href="{% url 'welfare:claim_refund' claim.pk %}" class="btn btn-outline-success btn-sm">Refund</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-3">All disbursed welfare advances have been fully refunded.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Past-Due Monthly Welfare Contributions -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-calendar-x me-2 text-danger"></i>Past-Due Monthly Welfare Contribution Arrears
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th>Period</th>
+                    <th>Due Date</th>
+                    <th class="text-end">Due</th>
+                    <th class="text-end">Paid</th>
+                    <th class="text-end">Arrears</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for w in past_due_welfare_rows %}
+                <tr>
+                    <td>{{ w.member.full_name }} ({{ w.member.member_number }})</td>
+                    <td>{{ w.period_label }}</td>
+                    <td>{{ w.due_date|date:"d M Y" }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ w.amount_due|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ w.amount_paid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger fw-semibold">{{ CURRENCY_SYMBOL }} {{ w.arrears_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-3">No past-due monthly welfare contribution arrears.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

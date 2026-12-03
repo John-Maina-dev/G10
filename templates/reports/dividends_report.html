@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Dividends Report FY {{ report.financial_year }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Annual Dividends Report — FY {{ report.financial_year }}{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h4 fw-bold mb-1">Annual Dividends Report — FY {{ report.financial_year }}</h2>
+            <div class="small text-muted">
+                Live Dividend Pool (Loan Interest + Penalties/Fines): <strong>{{ CURRENCY_SYMBOL }} {{ report.live_pool.total_dividend_pool|floatformat:2|intcomma }}</strong>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'finance:dividend_list' %}" class="btn btn-outline-primary btn-sm">Dividend Engine</a>
+            <a href="?year={{ report.financial_year }}&export=pdf" class="btn btn-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>Export PDF</a>
+            <a href="?year={{ report.financial_year }}&export=xlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+        </div>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end">Year Shares</th>
+                    <th class="text-end">Weight</th>
+                    <th class="text-end">Gross Dividend</th>
+                    <th class="text-end">AGM &gt;6m Ded.</th>
+                    <th class="text-end">Arrears Offsets</th>
+                    <th class="text-end">Net Payout</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in report.allocations %}
+                <tr>
+                    <td class="fw-medium">{{ a.member.full_name }} ({{ a.member.member_number }})</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ a.year_share_contributions|floatformat:2|intcomma }}</td>
+                    <td class="text-end">{{ a.share_weight_pct|floatformat:2 }}%</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ a.gross_dividend|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ a.agm_over6m_share_deduction|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-warning">{{ CURRENCY_SYMBOL }} {{ a.total_offsets|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold text-success">{{ CURRENCY_SYMBOL }} {{ a.net_payout_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No dividend schedule generated for FY {{ report.financial_year }} yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

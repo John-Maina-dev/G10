@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block title %}Pending Account Approvals | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Pending Account Approvals{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Account Approval Queue</h2>
+        <p class="text-muted small mb-0">
+            Review self-registered and newly created user accounts. Accounts cannot sign in until approved by a System Admin.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-people me-1"></i>All Users
+        </a>
+        <a href="{% url 'accounts:user_create' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-person-plus me-1"></i>Create User
+        </a>
+    </div>
+</div>
+
+<!-- Status Counter Strip -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md">
+        <a href="?status=PENDING" class="card g10-card text-decoration-none h-100 {% if current_status == 'PENDING' %}border-warning{% endif %}">
+            <div class="card-body py-3">
+                <div class="text-muted small">Pending Approval</div>
+                <div class="h4 fw-bold text-warning mb-0">{{ status_counts.pending }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md">
+        <a href="?status=ACTIVE" class="card g10-card text-decoration-none h-100 {% if current_status == 'ACTIVE' %}border-success{% endif %}">
+            <div class="card-body py-3">
+                <div class="text-muted small">Active</div>
+                <div class="h4 fw-bold text-success mb-0">{{ status_counts.active }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md">
+        <a href="?status=REJECTED" class="card g10-card text-decoration-none h-100 {% if current_status == 'REJECTED' %}border-danger{% endif %}">
+            <div class="card-body py-3">
+                <div class="text-muted small">Rejected</div>
+                <div class="h4 fw-bold text-danger mb-0">{{ status_counts.rejected }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md">
+        <a href="?status=SUSPENDED" class="card g10-card text-decoration-none h-100 {% if current_status == 'SUSPENDED' %}border-danger{% endif %}">
+            <div class="card-body py-3">
+                <div class="text-muted small">Suspended</div>
+                <div class="h4 fw-bold text-danger mb-0">{{ status_counts.suspended }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md">
+        <a href="?status=DEACTIVATED" class="card g10-card text-decoration-none h-100 {% if current_status == 'DEACTIVATED' %}border-secondary{% endif %}">
+            <div class="card-body py-3">
+                <div class="text-muted small">Deactivated</div>
+                <div class="h4 fw-bold text-secondary mb-0">{{ status_counts.deactivated }}</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<div class="card g10-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-5">
+                <label for="id_q" class="form-label small fw-medium mb-1">Search Applicant</label>
+                <input type="search" id="id_q" name="q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="Name, ID number, phone, or email...">
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="id_status" class="form-label small fw-medium mb-1">Account Status</label>
+                <select id="id_status" name="status" class="form-select form-select-sm">
+                    <option value="ALL" {% if current_status == 'ALL' %}selected{% endif %}>All Statuses</option>
+                    {% for val, lbl in status_choices %}
+                    <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1"><i class="bi bi-search me-1"></i>Filter</button>
+                <a href="{% url 'accounts:pending_approvals' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Approvals Table with Bulk Approve -->
+<form method="post" action="{% url 'accounts:pending_approvals' %}">
+    {% csrf_token %}
+    <div class="card g10-card">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span class="small fw-semibold">Showing {{ applicants|length }} account(s)</span>
+            <button type="submit" class="btn btn-success btn-sm" data-g10-confirm="Bulk approve all selected PENDING accounts?">
+                <i class="bi bi-check2-all me-1"></i>Bulk Approve Selected
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th style="width: 34px;"><input type="checkbox" class="form-check-input" id="selectAllPending" aria-label="Select all"></th>
+                        <th>Applicant</th>
+                        <th>ID Number</th>
+                        <th>Contact</th>
+                        <th>Role</th>
+                        <th>Registered</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for applicant in applicants %}
+                    <tr>
+                        <td>
+                            {% if applicant.account_status == 'PENDING' %}
+                            <input type="checkbox" name="user_ids" value="{{ applicant.pk }}" class="form-check-input pending-chk" aria-label="Select {{ applicant.display_name }}">
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{% url 'accounts:user_detail' applicant.pk %}" class="fw-semibold text-decoration-none">
+                                {{ applicant.display_name }}
+                            </a>
+                            {% if applicant.member_profile %}
+                            <div class="text-muted">Member: {{ applicant.member_profile.member_number }}</div>
+                            {% endif %}
+                        </td>
+                        <td><code>{{ applicant.id_number|default:"—" }}</code></td>
+                        <td>
+                            <div>{{ applicant.phone_number }}</div>
+                            <div class="text-muted">{{ applicant.email }}</div>
+                        </td>
+                        <td><span class="badge g10-badge-navy">{{ applicant.get_role_display }}</span></td>
+                        <td>{{ applicant.date_joined|date:"d M Y, H:i" }}</td>
+                        <td>
+                            <span class="badge text-bg-{{ applicant.status_badge_class }}">{{ applicant.get_account_status_display }}</span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a href="{% url 'accounts:user_detail' applicant.pk %}" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-person-check me-1"></i>Review
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="p-0">
+                            {% include "partials/empty_state.html" with icon="bi-person-check" title="No accounts in this queue" message="All pending registrations have been reviewed." %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if is_paginated %}
+        <div class="card-footer d-flex justify-content-between align-items-center small">
+            <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ current_status }}&q={{ current_query|urlencode }}">Previous</a></li>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ current_status }}&q={{ current_query|urlencode }}">Next</a></li>
+                {% endif %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var allChk = document.getElementById("selectAllPending");
+    if (!allChk) return;
+    allChk.addEventListener("change", function () {
+        document.querySelectorAll(".pending-chk").forEach(function (c) { c.checked = allChk.checked; });
+    });
+})();
+</script>
+{% endblock %}
+

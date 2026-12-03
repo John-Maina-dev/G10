@@ -1,0 +1,2 @@
+# Keeps the media directory tracked in empty setups; actual uploads are gitignored.
+

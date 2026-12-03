@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Treasurer Receipts | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Numbered Treasurer Receipts{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Contribution Receipts</h2>
+        <p class="text-muted small mb-0">Official sequentially numbered Treasurer receipts available as printable PDFs.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'contributions:overview' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+        {% if can_record_money %}
+        <a href="{% url 'contributions:record_payment' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>New Receipt
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-8">
+                <input type="text"
+                       name="q"
+                       value="{{ current_query }}"
+                       class="form-control form-control-sm"
+                       placeholder="Search receipt number, member name/number, or bank/M-Pesa reference...">
+            </div>
+            <div class="col-12 col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">Search</button>
+                <a href="{% url 'contributions:receipt_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Receipt No.</th>
+                    <th>Member</th>
+                    <th>Date</th>
+                    <th>Method &amp; Ref</th>
+                    <th>Issued By</th>
+                    <th class="text-end">Total ({{ CURRENCY_CODE }})</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rct in receipts %}
+                <tr>
+                    <td>
+                        <a href="{% url 'contributions:receipt_detail' rct.pk %}" class="fw-semibold text-decoration-none">
+                            {{ rct.receipt_number }}
+                        </a>
+                    </td>
+                    <td>{{ rct.member.full_name }} ({{ rct.member.member_number }})</td>
+                    <td>{{ rct.receipt_date|date:"d M Y" }}</td>
+                    <td>
+                        {{ rct.get_payment_method_display }}
+                        {% if rct.payment_reference %}<div class="text-muted">{{ rct.payment_reference }}</div>{% endif %}
+                    </td>
+                    <td>{{ rct.issued_by.display_name }}</td>
+                    <td class="text-end fw-bold g10-money text-success">
+                        {{ CURRENCY_SYMBOL }} {{ rct.total_amount|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'contributions:receipt_detail' rct.pk %}" class="btn btn-outline-success btn-sm">View</a>
+                        <a href="{% url 'contributions:receipt_pdf' rct.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-file-earmark-pdf"></i> PDF
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No receipts found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

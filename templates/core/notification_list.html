@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Notifications{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">My Notifications</h2>
+        <p class="text-muted small mb-0">Loan vote invitations, approval outcomes, and group alerts.</p>
+    </div>
+    {% if unread_notifications_count %}
+    <form method="post" action="{% url 'core:notification_mark_all_read' %}" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-check2-all me-1"></i>Mark All Read
+        </button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="list-group list-group-flush">
+        {% for notif in notifications %}
+        <div class="list-group-item {% if not notif.is_read %}bg-success bg-opacity-10{% endif %} py-3">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-2">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge text-bg-light border text-dark">{{ notif.get_category_display }}</span>
+                        {% if not notif.is_read %}<span class="badge text-bg-success">New</span>{% endif %}
+                        <strong class="small">{{ notif.title }}</strong>
+                    </div>
+                    <p class="small text-muted mb-1">{{ notif.message }}</p>
+                    <div class="small text-muted">{{ notif.created_at|date:"d M Y, H:i" }}</div>
+                </div>
+                <div class="d-flex gap-2 flex-shrink-0">
+                    {% if notif.link_url %}
+                    <form method="post" action="{% url 'core:notification_mark_read' notif.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <input type="hidden" name="follow" value="1">
+                        <button type="submit" class="btn btn-g10 btn-sm">Open</button>
+                    </form>
+                    {% endif %}
+                    {% if not notif.is_read %}
+                    <form method="post" action="{% url 'core:notification_mark_read' notif.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Mark Read</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="p-5 text-center text-muted small">
+            <i class="bi bi-bell-slash fs-3 d-block mb-2"></i>
+            No notifications yet.
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+

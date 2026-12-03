@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ handover.handover_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Officer Handover Dossier — {{ handover.handover_code }}{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ handover.get_office_display }} Handover ({{ handover.handover_code }})</h2>
+                <span class="badge text-bg-{{ handover.status_badge_class }}">{{ handover.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                Outgoing: <strong>{{ handover.outgoing_member.full_name|default:"(Initial Term)" }}</strong> &rarr;
+                Incoming: <strong>{{ handover.incoming_member.full_name }}</strong> &bull;
+                Date: {{ handover.handover_date|date:"d M Y" }}
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'governance:officers_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Officers</a>
+            {% if handover.handover_document %}
+            <a href="{{ handover.handover_document.url }}" target="_blank" class="btn btn-outline-primary btn-sm">Download Signed Report</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Sign-Off Workflow Actions -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3 small">
+        <div>
+            <div><strong>Outgoing Sign-Off:</strong> {% if handover.outgoing_signed_at %}{{ handover.outgoing_signed_by.display_name }} ({{ handover.outgoing_signed_at|date:"d M Y H:i" }}){% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+            <div><strong>Incoming Acceptance:</strong> {% if handover.incoming_signed_at %}{{ handover.incoming_signed_by.display_name }} ({{ handover.incoming_signed_at|date:"d M Y H:i" }}){% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+            <div><strong>Witnessed (Chair/Sec):</strong> {% if handover.witnessed_at %}{{ handover.witnessed_by.display_name }} ({{ handover.witnessed_at|date:"d M Y H:i" }}){% else %}<span class="text-muted">Pending</span>{% endif %}</div>
+        </div>
+        <div class="d-flex gap-2">
+            {% if handover.status == 'DRAFT' and can_sign_outgoing %}
+            <form method="post" action="{% url 'governance:handover_action' handover.pk 'outgoing-sign' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-sm">1. Sign as Outgoing Officer</button>
+            </form>
+            {% elif handover.status == 'OUTGOING_SIGNED' and can_accept_incoming %}
+            <form method="post" action="{% url 'governance:handover_action' handover.pk 'incoming-accept' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-warning text-dark btn-sm">2. Accept as Incoming Officer</button>
+            </form>
+            {% elif handover.status == 'INCOMING_ACCEPTED' and can_enact_governance %}
+            <form method="post" action="{% url 'governance:handover_action' handover.pk 'witness-complete' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-success btn-sm">3. Witness &amp; Complete Handover</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Office-Specific Verification Checklist -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Handover Verification Checklist</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Category</th>
+                    <th>Asset / Record Item</th>
+                    <th>Condition Notes</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in handover.checklist_items.all %}
+                <tr>
+                    <td><span class="badge text-bg-light border text-dark">{{ item.category }}</span></td>
+                    <td class="fw-medium">{{ item.item_name }}</td>
+                    <td>{{ item.condition_notes|default:"—" }}</td>
+                    <td>
+                        {% if item.is_verified %}
+                        <span class="badge text-bg-success">Verified by {{ item.verified_by.display_name }}</span>
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Pending</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if not item.is_verified %}
+                        <form method="post" action="{% url 'governance:handover_verify_item' handover.pk item.pk %}" class="d-inline-flex gap-1">
+                            {% csrf_token %}
+                            <input type="text" name="condition_notes" class="form-control form-control-sm" placeholder="Condition note" style="width: 150px;">
+                            <button type="submit" class="btn btn-outline-success btn-sm">Verify</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

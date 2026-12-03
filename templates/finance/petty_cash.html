@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Petty Cash Imprest | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Petty Cash Imprest Fund (GL 1030){% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="small text-muted">Current Petty Cash Balance (GL 1030)</div>
+            <div class="h3 fw-bold text-success g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ petty_cash_balance|floatformat:2|intcomma }}</div>
+        </div>
+        <a href="{% url 'finance:banking_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Banking &amp; GL</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    {% if can_record_money %}
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Record Petty Cash Entry (Treasurer)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">Type</label>
+                        {{ form.transaction_type }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">Date</label>
+                        {{ form.transaction_date }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">Amount ({{ CURRENCY_CODE }})</label>
+                        {{ form.amount }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">{{ form.payee_or_source.label }}</label>
+                        {{ form.payee_or_source }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">{{ form.expense_account.label }}</label>
+                        {{ form.expense_account }}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-medium">Voucher / Receipt Ref</label>
+                        {{ form.voucher_reference }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Description</label>
+                        {{ form.description }}
+                    </div>
+                    <button type="submit" class="btn btn-g10 btn-sm w-100">Post to Petty Cash &amp; GL</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-12 {% if can_record_money %}col-lg-8{% endif %}">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Petty Cash Ledger</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Code</th>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Payee / Description</th>
+                            <th>GL Journal</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in transactions %}
+                        <tr>
+                            <td><code>{{ tx.transaction_code }}</code></td>
+                            <td class="text-nowrap">{{ tx.transaction_date|date:"d M Y" }}</td>
+                            <td>
+                                <span class="badge {% if tx.transaction_type == 'REPLENISHMENT' %}text-bg-success{% else %}text-bg-warning text-dark{% endif %}">
+                                    {{ tx.get_transaction_type_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="fw-medium">{{ tx.payee_or_source }}</div>
+                                <div class="text-muted">{{ tx.description }}</div>
+                            </td>
+                            <td>{% if tx.journal_entry %}<code>{{ tx.journal_entry.entry_number }}</code>{% endif %}</td>
+                            <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ tx.amount|floatformat:2|intcomma }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">No petty cash transactions yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

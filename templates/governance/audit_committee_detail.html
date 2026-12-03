@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}{{ committee.committee_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Audit Committee — {{ committee.committee_code }}{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ committee.name }} ({{ committee.committee_code }})</h2>
+                <span class="badge text-bg-{{ committee.status_badge_class }}">{{ committee.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                FY {{ committee.financial_year }} &bull; Formed by {{ committee.formed_by.display_name|default:"Chairperson" }}
+                on {{ committee.formed_date|date:"d M Y" }}
+                {% if committee.approved_date %}&bull; Approved by Members on {{ committee.approved_date|date:"d M Y" }}{% endif %}
+            </div>
+            <p class="small mb-0 mt-2">{{ committee.mandate }}</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'governance:audit_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Audits</a>
+            {% if committee.status == 'APPROVED_ACTIVE' and can_form_audit_committee %}
+            <form method="post" action="{% url 'governance:audit_committee_dissolve' committee.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">Dissolve Committee</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if committee.status == 'PROPOSED' %}
+<div class="row g-4 mb-4">
+    {% if current_member and not already_voted %}
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white border-success border-opacity-25 h-100">
+            <div class="card-header bg-success bg-opacity-10 py-3">
+                <h3 class="h6 fw-bold mb-0 text-success">Cast Your Member Approval Vote ({{ committee.approve_votes_count }}/{{ committee.required_majority_votes }} needed)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:audit_committee_vote' committee.pk %}" class="row g-2 align-items-end">
+                    {% csrf_token %}
+                    <div class="col-md-5"><label class="form-label small mb-1">Decision</label>{{ member_vote_form.decision }}</div>
+                    <div class="col-md-5"><label class="form-label small mb-1">Comment</label>{{ member_vote_form.comment }}</div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-success btn-sm w-100">Vote</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_enact_governance %}
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Or Record General Meeting Member Approval Resolution</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:audit_committee_meeting_approve' committee.pk %}" class="row g-2 align-items-end">
+                    {% csrf_token %}
+                    <div class="col-md-6"><label class="form-label small mb-1">Meeting Reference</label>{{ meeting_approval_form.meeting_reference }}</div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Date</label>{{ meeting_approval_form.approved_date }}</div>
+                    <div class="col-4"><label class="form-label small mb-1">Eligible</label>{{ meeting_approval_form.total_eligible_members }}</div>
+                    <div class="col-4"><label class="form-label small mb-1">In Favor</label>{{ meeting_approval_form.votes_in_favor }}</div>
+                    <div class="col-4"><label class="form-label small mb-1">Against</label>{{ meeting_approval_form.votes_against }}</div>
+                    <div class="col-12 mt-2"><button type="submit" class="btn btn-primary btn-sm">Record Meeting Approval</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Appointed Committee Members</h3>
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for cm in committee.members.all %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span class="fw-medium">{{ cm.member.full_name }} ({{ cm.member.member_number }})</span>
+                    <span class="badge text-bg-light border text-dark">{{ cm.get_role_display }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Member Approval Votes ({{ committee.approve_votes_count }} Approve / {{ committee.reject_votes_count }} Reject)</h3>
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for v in committee.approval_votes.all %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="fw-medium">{{ v.voter_member.full_name }}</span>
+                        {% if v.comment %}<span class="text-muted"> — {{ v.comment }}</span>{% endif %}
+                    </div>
+                    <span class="badge {% if v.decision == 'APPROVE' %}text-bg-success{% else %}text-bg-danger{% endif %}">{{ v.get_decision_display }}</span>
+                </li>
+                {% empty %}
+                <li class="list-group-item text-muted text-center py-3">No individual member approval votes cast yet.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

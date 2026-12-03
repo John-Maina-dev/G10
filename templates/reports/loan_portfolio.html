@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Loan Portfolio Report | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Loan Portfolio &amp; Collateral Report{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h4 fw-bold mb-1">Loan Portfolio Report</h2>
+            <div class="small text-muted">Total Loans: {{ report.totals.count }} ({{ report.totals.active_count }} active) &bull; Total Outstanding: <strong>{{ CURRENCY_SYMBOL }} {{ report.totals.total_outstanding|floatformat:2|intcomma }}</strong></div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'reports:hub' %}" class="btn btn-outline-secondary btn-sm">Reports Hub</a>
+            <a href="?export=pdf" class="btn btn-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>Export PDF</a>
+            <a href="?export=xlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+        </div>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Loan #</th>
+                    <th>Borrower</th>
+                    <th>Type</th>
+                    <th class="text-end">Principal</th>
+                    <th class="text-end">Repaid</th>
+                    <th class="text-end">Outstanding</th>
+                    <th class="text-end">Overdue</th>
+                    <th>Collateral</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in report.rows %}
+                <tr>
+                    <td><a href="{{ r.loan.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ r.loan.loan_number }}</a></td>
+                    <td class="fw-medium">{{ r.loan.member.full_name }}</td>
+                    <td>{{ r.loan.get_loan_type_display }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ r.loan.approved_amount|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success">{{ CURRENCY_SYMBOL }} {{ r.repaid|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold">{{ CURRENCY_SYMBOL }} {{ r.outstanding|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ r.overdue|floatformat:2|intcomma }}</td>
+                    <td>{{ r.collateral_status }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ r.loan.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center text-muted py-4">No loans recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

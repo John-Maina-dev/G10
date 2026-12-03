@@ -1,0 +1,458 @@
+{% extends "base.html" %}
+{% load static humanize %}
+
+{% block title %}Dashboard | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}{{ page_title|default:"Group Dashboard" }}{% endblock %}
+
+{% block content %}
+<!-- Welcome Hero & Quick Action Buttons -->
+<div class="card g10-card mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+        <div>
+            <span class="badge g10-badge-navy mb-2">
+                <i class="bi bi-shield-check me-1"></i>Role: {{ user.get_role_display }}
+            </span>
+            <h2 class="h4 fw-bold mb-1">Welcome back, {{ user.display_name }}</h2>
+            <p class="text-muted small mb-0">
+                Active Members: <strong>{{ active_members_count }}</strong> of {{ total_members_count }} registered
+                (constitutional limit: {{ CONSTITUTION.MAX_MEMBER_LIMIT }} members, expandable by 2/3 vote).
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0" role="group" aria-label="Quick actions">
+            {% for qa in quick_actions %}
+            <a href="{{ qa.url }}" class="btn btn-{{ qa.style }} btn-sm">
+                <i class="bi {{ qa.icon }} me-1"></i>{{ qa.label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- 5 Core Stat Cards: Total Shares, Loans Outstanding, Welfare Fund, Arrears, Next Meeting -->
+<div class="row g-3 mb-4 row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xxl-5">
+    {% for metric in placeholder_metrics|slice:":3" %}
+    <div class="col">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between mb-2">
+                    <span class="text-muted small fw-semibold">{{ metric.label }}</span>
+                    <span class="g10-kpi-icon bg-{{ metric.accent }} bg-opacity-10 text-{{ metric.accent }}">
+                        <i class="bi {{ metric.icon }}"></i>
+                    </span>
+                </div>
+                <div class="h5 fw-bold g10-money mb-1">
+                    {{ CURRENCY_SYMBOL }} {{ metric.amount|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">{{ metric.subtitle }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <!-- Stat Card 4: Total Group Arrears -->
+    <div class="col">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between mb-2">
+                    <span class="text-muted small fw-semibold">Total Arrears &amp; Fines</span>
+                    <span class="g10-kpi-icon bg-danger bg-opacity-10 text-danger">
+                        <i class="bi bi-exclamation-octagon"></i>
+                    </span>
+                </div>
+                <div class="h5 fw-bold g10-money mb-1 {% if total_arrears_amount > 0 %}text-danger{% endif %}">
+                    {{ CURRENCY_SYMBOL }} {{ total_arrears_amount|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">
+                    {{ active_default_flags_count }} active 3-mo default flag(s) &bull;
+                    <a href="{% url 'reports:arrears' %}" class="text-decoration-none">View report</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stat Card 5: Next Meeting -->
+    <div class="col">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between mb-2">
+                    <span class="text-muted small fw-semibold">Next Meeting</span>
+                    <span class="g10-kpi-icon bg-primary bg-opacity-10 text-primary">
+                        <i class="bi bi-calendar-event"></i>
+                    </span>
+                </div>
+                {% if next_meeting %}
+                <div class="h6 fw-bold mb-1">
+                    <a href="{{ next_meeting.get_absolute_url }}" class="text-decoration-none">
+                        {{ next_meeting.scheduled_date|date:"d M Y" }}
+                    </a>
+                </div>
+                <div class="small text-muted text-truncate" title="{{ next_meeting.title }}">
+                    {{ next_meeting.title }} &bull; {{ next_meeting.venue }}
+                </div>
+                {% else %}
+                <div class="h6 fw-bold mb-1">{{ next_regular_sunday|date:"d M Y" }}</div>
+                <div class="small text-muted">
+                    1st Sunday Regular Meeting &bull; AGM due {{ agm_info.notice_deadline_date|date:"d M" }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Role-Specific Action Desk -->
+{% if role_panel %}
+<div class="card g10-card mb-4">
+    <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-person-workspace me-2 text-primary"></i>{{ role_panel.title }}
+        </h3>
+        <div class="small text-muted">
+            Next 1st Sunday: <strong>{{ next_regular_sunday|date:"d M Y" }}</strong> &bull;
+            AGM Notice Deadline: <strong>{{ agm_info.notice_deadline_date|date:"d M Y" }}</strong>
+            {% if agm_info.is_notice_overdue %}<span class="badge text-bg-danger ms-1">Overdue</span>{% endif %}
+        </div>
+    </div>
+    <div class="card-body">
+        {% if role_panel.highlights %}
+        <div class="row g-3 mb-3">
+            {% for h in role_panel.highlights %}
+            <div class="col-6 col-lg-3">
+                <div class="g10-stat-tile h-100">
+                    <div class="small text-muted">{{ h.label }}</div>
+                    <div class="fw-bold text-{{ h.accent }} g10-money mt-1">{{ h.value }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if role_panel.actions %}
+        <div class="d-flex flex-wrap gap-2">
+            {% for act in role_panel.actions %}
+            <a href="{{ act.url }}" class="btn btn-{{ act.style }} btn-sm">
+                {{ act.label }}
+                {% if act.badge %}<span class="badge text-bg-light text-dark ms-1">{{ act.badge }}</span>{% endif %}
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Charts Row: Monthly Contributions, Loan Portfolio & Meeting Attendance -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-xl-6">
+        <div class="card g10-card h-100">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-bar-chart-line me-2 text-primary"></i>Monthly Contributions (Last 6 Months)
+                </h3>
+                <span class="small text-muted">{{ CURRENCY_SYMBOL }} Shares &amp; Welfare</span>
+            </div>
+            <div class="card-body">
+                <div style="position: relative; height: 260px;">
+                    <canvas id="g10ContributionsChart" aria-label="Monthly contributions bar chart" role="img"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-pie-chart me-2 text-primary"></i>Loan Portfolio
+                </h3>
+                <a href="{% url 'loans:list' %}" class="small text-decoration-none">All &rarr;</a>
+            </div>
+            <div class="card-body d-flex align-items-center justify-content-center">
+                <div style="position: relative; height: 240px; width: 100%;">
+                    <canvas id="g10LoansChart" aria-label="Loan portfolio status chart" role="img"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-clipboard-check me-2 text-primary"></i>Attendance Roll Call
+                </h3>
+                <a href="{% url 'meetings:list' %}" class="small text-decoration-none">Meetings &rarr;</a>
+            </div>
+            <div class="card-body d-flex align-items-center justify-content-center">
+                <div style="position: relative; height: 240px; width: 100%;">
+                    <canvas id="g10AttendanceChart" aria-label="Meeting attendance breakdown chart" role="img"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Activity Feed & Upcoming Meetings / Investments -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card h-100">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-activity me-2 text-primary"></i>Recent Activity Feed
+                </h3>
+                <a href="{% url 'contributions:receipt_list' %}" class="small text-decoration-none">All receipts &rarr;</a>
+            </div>
+            {% if recent_activity %}
+            <ul class="list-group list-group-flush small">
+                {% for act in recent_activity %}
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-2">
+                    <div class="min-w-0">
+                        <a href="{{ act.url }}" class="fw-semibold text-decoration-none d-block text-truncate">
+                            {{ act.title }}
+                        </a>
+                        <div class="text-muted text-truncate">
+                            {{ act.subtitle }} &bull; {{ act.date|date:"d M Y" }}
+                        </div>
+                    </div>
+                    <span class="g10-money fw-bold flex-shrink-0 {% if act.is_outflow %}text-danger{% else %}text-success{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ act.amount|floatformat:2|intcomma }}
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {% include "partials/empty_state.html" with icon="bi-journal-text" title="No ledger activity yet" message="Recorded share deposits, welfare levies, loan repayments, and payouts will appear here in real time." %}
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+        <!-- Investment Pool Quick Card -->
+        {% with inv_metric=placeholder_metrics.3 %}
+        {% if inv_metric %}
+        <div class="card g10-card">
+            <div class="card-body d-flex justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="small text-muted fw-semibold">{{ inv_metric.label }}</div>
+                    <div class="h5 fw-bold g10-money mb-1">{{ CURRENCY_SYMBOL }} {{ inv_metric.amount|floatformat:2|intcomma }}</div>
+                    <div class="small text-muted">{{ inv_metric.subtitle }}</div>
+                </div>
+                <a href="{% url 'investments:dashboard' %}" class="btn btn-outline-primary btn-sm flex-shrink-0">
+                    <i class="bi bi-building me-1"></i>Projects
+                </a>
+            </div>
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- Upcoming Meetings -->
+        <div class="card g10-card flex-grow-1">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-event me-2 text-primary"></i>Upcoming Group Meetings</h3>
+                <a href="{% url 'meetings:list' %}" class="small text-decoration-none">View schedule &rarr;</a>
+            </div>
+            {% if upcoming_meetings %}
+            <ul class="list-group list-group-flush small">
+                {% for mtg in upcoming_meetings %}
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
+                        <a href="{{ mtg.get_absolute_url }}" class="fw-semibold text-decoration-none d-block text-truncate">{{ mtg.title }}</a>
+                        <span class="text-muted">{{ mtg.scheduled_date|date:"D, d M Y" }} &bull; {{ mtg.venue }}</span>
+                    </div>
+                    <span class="badge text-bg-{{ mtg.status_badge_class }} flex-shrink-0">{{ mtg.get_status_display }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            {% include "partials/empty_state.html" with icon="bi-calendar2-week" title="No meetings scheduled" message="Regular meetings hold every 1st Sunday of the month." %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Live Constitutional Reference -->
+<div class="card g10-card">
+    <div class="card-header py-3 d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h3 class="h6 fw-bold mb-0">
+                <i class="bi bi-journal-bookmark me-2 text-primary"></i>Live Constitutional Rules
+            </h3>
+            <span class="badge text-bg-success">All 11 Modules Live</span>
+        </div>
+        <a href="{% url 'core:constitution_list' %}" class="small text-decoration-none fw-medium">
+            View all 50 rules &rarr;
+        </a>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 small">
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Group Formed</div>
+                <div class="fw-semibold">{{ GROUP_FORMATION_DATE }} ({{ GROUP_LOCATION }})</div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Entry Shares</div>
+                <div class="fw-semibold g10-money">
+                    Founding: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.FOUNDING_ENTRY_SHARE|floatformat:2|intcomma }} &bull;
+                    Joining: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.JOINING_ENTRY_SHARE|floatformat:2|intcomma }}
+                </div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Monthly Obligations</div>
+                <div class="fw-semibold g10-money">
+                    Shares: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_SHARE_CONTRIBUTION|floatformat:2|intcomma }} &bull;
+                    Welfare: {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.MONTHLY_WELFARE_CONTRIBUTION|floatformat:2|intcomma }}
+                </div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Regular &amp; AGM Schedule</div>
+                <div class="fw-semibold">{{ CONSTITUTION.REGULAR_MEETING_DAY }} &bull; AGM &ge; {{ CONSTITUTION.AGM_NOTICE_DAYS }}d notice</div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Investment Gate</div>
+                <div class="fw-semibold g10-money">
+                    Min {{ CURRENCY_SYMBOL }} {{ CONSTITUTION.INVESTMENT_PROJECT_START_THRESHOLD|floatformat:2|intcomma }} &bull;
+                    {{ CONSTITUTION.INVESTMENT_MAX_MEMBER_HOLDING_PCT|floatformat:2 }}% cap
+                </div>
+            </div>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="text-muted">Banking &amp; Signatories</div>
+                <div class="fw-semibold">
+                    {{ CONSTITUTION.BANK_ACCOUNT_INSTITUTION }} ({{ CONSTITUTION.BANK_MAIN_REQUIRED_SIGNATORIES }} of {{ CONSTITUTION.BANK_MAIN_TOTAL_SIGNATORIES }})
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ chart_contributions|json_script:"g10-chart-contributions" }}
+{{ chart_loans|json_script:"g10-chart-loans" }}
+{{ chart_attendance|json_script:"g10-chart-attendance" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+    "use strict";
+    if (typeof Chart === "undefined") return;
+
+    var contribData = JSON.parse(document.getElementById("g10-chart-contributions").textContent);
+    var loanData = JSON.parse(document.getElementById("g10-chart-loans").textContent);
+    var attData = JSON.parse(document.getElementById("g10-chart-attendance").textContent);
+
+    var charts = [];
+
+    function palette() {
+        var dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+        return {
+            text: dark ? "#cbd5e1" : "#334155",
+            grid: dark ? "rgba(148, 163, 184, 0.16)" : "rgba(15, 23, 42, 0.08)",
+            navy: dark ? "#60a5fa" : "#0B1F4D",
+            sky: dark ? "#38bdf8" : "#2563EB",
+            green: "#10b981",
+            amber: "#f59e0b",
+            red: "#ef4444",
+            slate: "#64748b"
+        };
+    }
+
+    function renderCharts() {
+        charts.forEach(function (c) { c.destroy(); });
+        charts = [];
+        var p = palette();
+
+        var c1 = document.getElementById("g10ContributionsChart");
+        if (c1) {
+            charts.push(new Chart(c1, {
+                type: "bar",
+                data: {
+                    labels: contribData.labels,
+                    datasets: [
+                        {
+                            label: "Monthly Shares ({{ CURRENCY_SYMBOL }})",
+                            data: contribData.shares,
+                            backgroundColor: p.navy,
+                            borderRadius: 6
+                        },
+                        {
+                            label: "Welfare ({{ CURRENCY_SYMBOL }})",
+                            data: contribData.welfare,
+                            backgroundColor: p.sky,
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: p.text, boxWidth: 12 } }
+                    },
+                    scales: {
+                        x: { ticks: { color: p.text }, grid: { display: false } },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: p.text },
+                            grid: { color: p.grid }
+                        }
+                    }
+                }
+            }));
+        }
+
+        var c2 = document.getElementById("g10LoansChart");
+        if (c2) {
+            var totalLoans = loanData.counts.reduce(function (a, b) { return a + b; }, 0);
+            charts.push(new Chart(c2, {
+                type: "doughnut",
+                data: {
+                    labels: totalLoans ? loanData.labels : ["No Loans Yet"],
+                    datasets: [{
+                        data: totalLoans ? loanData.counts : [1],
+                        backgroundColor: totalLoans
+                            ? [p.navy, p.amber, p.sky, p.green, p.red]
+                            : [p.grid],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: "62%",
+                    plugins: {
+                        legend: { position: "bottom", labels: { color: p.text, boxWidth: 10, padding: 10 } }
+                    }
+                }
+            }));
+        }
+
+        var c3 = document.getElementById("g10AttendanceChart");
+        if (c3) {
+            charts.push(new Chart(c3, {
+                type: "bar",
+                data: {
+                    labels: attData.labels,
+                    datasets: [{
+                        label: "Records",
+                        data: attData.counts,
+                        backgroundColor: [p.green, p.amber, p.sky, p.red],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: p.text, font: { size: 11 } }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { stepSize: 1, color: p.text }, grid: { color: p.grid } }
+                    }
+                }
+            }));
+        }
+    }
+
+    renderCharts();
+    window.addEventListener("g10:themechange", renderCharts);
+})();
+</script>
+{% endblock %}

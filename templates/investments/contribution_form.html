@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Record Project Contribution | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Member Investment Contribution{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-cash-stack text-success me-2"></i>Member Contribution — {{ project.project_code }}
+                </h2>
+                <a href="{% url 'investments:project_detail' project.pk %}" class="btn btn-outline-secondary btn-sm">Back to Project</a>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-light border small mb-4">
+                    <strong>{{ project.name }}</strong> &bull;
+                    Standard / Member: <strong>{{ CURRENCY_SYMBOL }} {{ project.standard_member_contribution|floatformat:2|intcomma }}</strong> &bull;
+                    {{ project.max_member_holding_pct|floatformat:2 }}% Single-Member Cap:
+                    <strong>{{ CURRENCY_SYMBOL }} {{ project.max_single_member_holding_amount|floatformat:2|intcomma }}</strong>
+                </div>
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.member.id_for_label }}">Member</label>
+                            {{ form.member }}
+                            {% if form.member.errors %}<div class="text-danger small mt-1">{{ form.member.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.contribution_date.id_for_label }}">Contribution Date</label>
+                            {{ form.contribution_date }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.amount.id_for_label }}">Amount ({{ CURRENCY_CODE }})</label>
+                            {{ form.amount }}
+                            {% if form.amount.help_text %}<div class="form-text">{{ form.amount.help_text }}</div>{% endif %}
+                            {% if form.amount.errors %}<div class="text-danger small mt-1">{{ form.amount.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.payment_method.id_for_label }}">Payment Method</label>
+                            {{ form.payment_method }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.payment_reference.id_for_label }}">Reference</label>
+                            {{ form.payment_reference }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.notes.id_for_label }}">Notes</label>
+                            {{ form.notes }}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'investments:project_detail' project.pk %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">
+                            <i class="bi bi-check2-circle me-1"></i>Record Contribution
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

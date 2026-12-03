@@ -1,0 +1,4 @@
+# Development-only dependencies (do NOT install on cPanel production)
+-r requirements.txt
+django-debug-toolbar>=5.0,<9.0
+

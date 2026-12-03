@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Office Bearers &amp; Handovers | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Office Bearers ({{ officer_term_years }}-Year Tenure) &amp; Handovers{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1"><i class="bi bi-award text-success me-2"></i>Constitutional Office Bearers &amp; Handovers</h2>
+            <p class="small text-muted mb-0">
+                Elected at the AGM for a renewable <strong>{{ officer_term_years }}-year tenure</strong> (from <code>OFFICER_TERM_YEARS</code>).
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Governance Hub</a>
+            <a href="{% url 'governance:election_list' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-ballot me-1"></i>AGM Elections
+            </a>
+            <a href="{% url 'governance:audit_dashboard' %}" class="btn btn-outline-primary btn-sm">Audits</a>
+            <a href="{% url 'governance:amendment_list' %}" class="btn btn-outline-dark btn-sm">Amendments</a>
+        </div>
+    </div>
+</div>
+
+{% if tenure_alerts %}
+<div class="mb-4">
+    {% for alert in tenure_alerts %}
+    <div class="alert alert-{{ alert.severity }} small py-2 mb-2">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ alert.message }}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Current Office Bearers (4 Constitutional Offices) -->
+<div class="row g-3 mb-4">
+    {% for item in office_cards %}
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-body">
+                <div class="small text-uppercase text-muted fw-semibold mb-1">{{ item.office_label }}</div>
+                {% if item.term %}
+                <div class="h6 fw-bold mb-1">{{ item.term.member.full_name }}</div>
+                <div class="small text-muted mb-2">
+                    <code>{{ item.term.term_code }}</code> &bull; Term #{{ item.term.term_number }}
+                    {% if item.term.is_reelected %}<span class="badge text-bg-info text-dark">Re-elected</span>{% endif %}
+                </div>
+                <div class="small">
+                    <div><strong>Start:</strong> {{ item.term.start_date|date:"d M Y" }}</div>
+                    <div><strong>Ends:</strong> {{ item.term.expected_end_date|date:"d M Y" }}</div>
+                </div>
+                {% if can_enact_governance %}
+                <form method="post" action="{% url 'governance:term_end' item.term.pk %}" class="mt-2 pt-2 border-top d-flex gap-1">
+                    {% csrf_token %}
+                    <select name="end_status" class="form-select form-select-sm">
+                        <option value="COMPLETED">Complete</option>
+                        <option value="RESIGNED">Resigned</option>
+                        <option value="REMOVED">Removed</option>
+                    </select>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">End</button>
+                </form>
+                {% endif %}
+                {% else %}
+                <div class="text-muted small py-2">Vacant — elect at AGM or record term below.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if can_enact_governance %}
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Record Office Bearer {{ officer_term_years }}-Year Term</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:term_create' %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-6"><label class="form-label small mb-1">Office</label>{{ term_form.office }}</div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Active Member</label>{{ term_form.member }}</div>
+                    <div class="col-md-5"><label class="form-label small mb-1">Start Date</label>{{ term_form.start_date }}</div>
+                    <div class="col-md-7"><label class="form-label small mb-1">Notes</label>{{ term_form.notes }}</div>
+                    <div class="col-12 mt-2"><button type="submit" class="btn btn-g10 btn-sm">Record {{ officer_term_years }}-Year Term</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3">
+                <h3 class="h6 fw-bold mb-0">Create Formal Officer Handover Dossier</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" action="{% url 'governance:handover_create' %}" enctype="multipart/form-data" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-md-6"><label class="form-label small mb-1">Incoming Term</label>{{ handover_form.incoming_term }}</div>
+                    <div class="col-md-6"><label class="form-label small mb-1">Outgoing Term (optional)</label>{{ handover_form.outgoing_term }}</div>
+                    <div class="col-md-5"><label class="form-label small mb-1">Handover Date</label>{{ handover_form.handover_date }}</div>
+                    <div class="col-md-7"><label class="form-label small mb-1">Signed Report Upload</label>{{ handover_form.handover_document }}</div>
+                    <div class="col-12"><label class="form-label small mb-1">Financial Balances &amp; Records Handed Over</label>{{ handover_form.financial_balances_snapshot }}</div>
+                    <div class="col-12 mt-2"><button type="submit" class="btn btn-outline-primary btn-sm">Create Handover Dossier</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Handover Dossiers Table -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Officer Handover Records</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Office</th>
+                    <th>Outgoing</th>
+                    <th>Incoming</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in handovers %}
+                <tr>
+                    <td><a href="{{ h.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ h.handover_code }}</a></td>
+                    <td>{{ h.get_office_display }}</td>
+                    <td>{{ h.outgoing_member.full_name|default:"—" }}</td>
+                    <td class="fw-medium">{{ h.incoming_member.full_name }}</td>
+                    <td class="text-nowrap">{{ h.handover_date|date:"d M Y" }}</td>
+                    <td><span class="badge text-bg-{{ h.status_badge_class }}">{{ h.get_status_display }}</span></td>
+                    <td class="text-end"><a href="{{ h.get_absolute_url }}" class="btn btn-outline-secondary btn-sm">Open</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-3">No officer handover records created yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Historical Office Bearer Register -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2 text-secondary"></i>Office Bearer Tenure Register</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Office</th>
+                    <th>Member</th>
+                    <th>Term #</th>
+                    <th>Tenure Window</th>
+                    <th>AGM Election</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in all_terms %}
+                <tr>
+                    <td><code>{{ t.term_code }}</code></td>
+                    <td>{{ t.get_office_display }}</td>
+                    <td class="fw-medium">{{ t.member.full_name }}</td>
+                    <td>Term {{ t.term_number }} ({{ t.term_years }}y)</td>
+                    <td class="text-nowrap">{{ t.start_date|date:"d M Y" }} &rarr; {{ t.expected_end_date|date:"d M Y" }}</td>
+                    <td>{% if t.election %}<a href="{{ t.election.get_absolute_url }}">{{ t.election.election_code }}</a>{% else %}—{% endif %}</td>
+                    <td><span class="badge text-bg-{{ t.status_badge_class }}">{{ t.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-3">No office bearer terms recorded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

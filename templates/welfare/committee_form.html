@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Form Interim Welfare Committee | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Form Interim Welfare Committee{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0">
+                    <i class="bi bi-people-fill text-success me-2"></i>Constitute Interim Welfare Committee (Chairperson)
+                </h2>
+                <a href="{% url 'welfare:committee_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-8">
+                            <label class="form-label fw-medium" for="{{ form.name.id_for_label }}">Committee Name</label>
+                            {{ form.name }}
+                            {% if form.name.errors %}<div class="text-danger small mt-1">{{ form.name.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-medium" for="{{ form.formed_date.id_for_label }}">Date Formed</label>
+                            {{ form.formed_date }}
+                            {% if form.formed_date.errors %}<div class="text-danger small mt-1">{{ form.formed_date.errors }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium" for="{{ form.mandate.id_for_label }}">Mandate / Terms of Reference</label>
+                            {{ form.mandate }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.chair_member.id_for_label }}">{{ form.chair_member.label }}</label>
+                            {{ form.chair_member }}
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label fw-medium" for="{{ form.secretary_member.id_for_label }}">{{ form.secretary_member.label }}</label>
+                            {{ form.secretary_member }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">{{ form.additional_members.label }}</label>
+                            <div class="border rounded p-3 bg-light bg-opacity-50 small" style="max-height: 220px; overflow-y: auto;">
+                                {{ form.additional_members }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'welfare:committee_list' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">
+                            <i class="bi bi-check2-circle me-1"></i>Form Committee &amp; Notify Members
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Constitutional Amendment Log | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Constitutional Amendment Log{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Audit History of Constitutional Changes</h2>
+        <p class="text-muted small mb-0">
+            Immutable record of every constitutional rule adoption and 2/3 majority amendment.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="?scope=amendments"
+           class="btn btn-sm {% if current_scope != 'all' %}btn-g10{% else %}btn-outline-secondary{% endif %}">
+            Amendments Only
+        </a>
+        <a href="?scope=all"
+           class="btn btn-sm {% if current_scope == 'all' %}btn-g10{% else %}btn-outline-secondary{% endif %}">
+            Include Initial 2019 Seed
+        </a>
+        <a href="{% url 'core:constitution_list' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Rules
+        </a>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Rule</th>
+                    <th>Version</th>
+                    <th>Value Change</th>
+                    <th>Meeting &amp; Date</th>
+                    <th>Vote Tally (2/3)</th>
+                    <th>Approved By</th>
+                    <th>Registrar</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in history_entries %}
+                <tr>
+                    <td>
+                        <a href="{% url 'core:constitution_history' entry.setting.key %}" class="fw-semibold text-decoration-none">
+                            {{ entry.setting.label }}
+                        </a>
+                        <div class="text-muted"><code>{{ entry.setting.key }}</code></div>
+                    </td>
+                    <td><span class="badge text-bg-light border text-dark">v{{ entry.version }}</span></td>
+                    <td class="g10-money text-nowrap">
+                        {% if entry.previous_value %}
+                        <span class="text-muted text-decoration-line-through">{{ entry.formatted_previous_value }}</span>
+                        &rarr;
+                        {% endif %}
+                        <strong class="text-success">{{ entry.formatted_new_value }}</strong>
+                    </td>
+                    <td>
+                        <div class="fw-medium">{{ entry.meeting_reference }}</div>
+                        <div class="text-muted">{{ entry.amendment_date|date:"d M Y" }}</div>
+                    </td>
+                    <td class="text-nowrap">
+                        <strong>{{ entry.votes_in_favor }}/{{ entry.total_eligible_members }}</strong>
+                        ({{ entry.vote_percentage }}%)
+                    </td>
+                    <td>
+                        <div>{% if entry.approved_by %}{{ entry.approved_by.display_name }}{% else %}Initial Seed{% endif %}</div>
+                        {% if entry.approver_names %}<div class="text-muted">{{ entry.approver_names }}</div>{% endif %}
+                    </td>
+                    <td>
+                        {% if entry.registrar_approved %}
+                        <span class="badge text-bg-success bg-opacity-10 text-success">Approved</span>
+                        {% else %}
+                        <span class="badge text-bg-warning bg-opacity-25 text-dark">Pending</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-5">
+                        No post-formation constitutional amendments recorded yet.
+                        Switch to <strong>Include Initial 2019 Seed</strong> to view all seeded adoption records.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

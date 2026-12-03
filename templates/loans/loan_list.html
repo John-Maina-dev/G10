@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Loans &amp; Collateral | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Loans &amp; Collateral{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Group Loan Portfolio &amp; Applications</h2>
+        <p class="text-muted small mb-0">
+            Emergency ({{ CONSTITUTION.EMERGENCY_LOAN_INTEREST_PCT|floatformat:2 }}%, {{ CONSTITUTION.EMERGENCY_LOAN_MAX_MONTHS }}m) &bull;
+            Short-Term ({{ CONSTITUTION.SHORT_TERM_LOAN_INTEREST_PCT|floatformat:2 }}%, {{ CONSTITUTION.SHORT_TERM_LOAN_MAX_MONTHS }}m) &bull;
+            Long-Term ({{ CONSTITUTION.LONG_TERM_LOAN_ANNUAL_INTEREST_PCT|floatformat:2 }}% p.a. reducing balance, {{ CONSTITUTION.LONG_TERM_LOAN_MIN_MONTHS }}&ndash;{{ CONSTITUTION.LONG_TERM_LOAN_MAX_MONTHS }}m) &bull;
+            50% Rule Mode: <code>{{ CONSTITUTION.LONG_TERM_50PCT_INTERPRETATION }}</code>.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if can_view_all %}
+        <a href="{% url 'reports:loan_portfolio' %}?export=xlsx" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Excel
+        </a>
+        {% endif %}
+        {% if can_record_money %}
+        <form method="post" action="{% url 'loans:assess_penalties' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit"
+                    class="btn btn-outline-danger btn-sm"
+                    data-g10-confirm="Run the 5% compounded late-penalty assessment across all overdue active loans?">
+                <i class="bi bi-percent me-1"></i>Assess {{ CONSTITUTION.LOAN_LATE_PENALTY_MONTHLY_PCT|floatformat:2 }}% Late Penalties
+            </button>
+        </form>
+        {% endif %}
+        <a href="{% url 'loans:apply' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Apply for Loan
+        </a>
+    </div>
+</div>
+
+{% if can_view_all and portfolio_totals %}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Active Portfolio Total</div>
+                <div class="h4 fw-bold text-primary g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ portfolio_totals.total_outstanding|floatformat:2|intcomma }}
+                </div>
+                <div class="small text-muted">{{ portfolio_totals.active_loans_count }} active loan(s)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Outstanding Principal</div>
+                <div class="h4 fw-bold text-success g10-money mb-0">
+                    {{ CURRENCY_SYMBOL }} {{ portfolio_totals.outstanding_principal|floatformat:2|intcomma }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Pending Approval / Disb.</div>
+                <div class="h4 fw-bold text-warning mb-0">{{ portfolio_totals.pending_loans_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">&gt;{{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }}-Mo AGM Arrears</div>
+                <div class="h4 fw-bold {% if portfolio_totals.agm_arrears_count %}text-danger{% else %}text-success{% endif %} mb-0">
+                    {{ portfolio_totals.agm_arrears_count }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- HTMX Live Search & Filter Bar -->
+<div class="card g10-card mb-4">
+    <div class="card-body">
+        <form method="get"
+              action="{% url 'loans:list' %}"
+              hx-get="{% url 'loans:list' %}"
+              hx-target="#loansTableWrapper"
+              hx-push-url="true"
+              hx-trigger="submit, change from:select"
+              class="row g-2 align-items-end">
+            <input type="hidden" name="sort" value="{{ current_sort }}">
+            <div class="col-12 col-md-4">
+                <label for="id_q" class="form-label small fw-medium mb-1">Live Search</label>
+                <input type="search"
+                       id="id_q"
+                       name="q"
+                       value="{{ current_query }}"
+                       class="form-control form-control-sm"
+                       hx-get="{% url 'loans:list' %}"
+                       hx-trigger="keyup changed delay:280ms, search"
+                       hx-target="#loansTableWrapper"
+                       hx-include="closest form"
+                       hx-push-url="true"
+                       placeholder="Loan no., member name/no., or purpose...">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="id_loan_type" class="form-label small fw-medium mb-1">Loan Type</label>
+                <select id="id_loan_type" name="loan_type" class="form-select form-select-sm">
+                    <option value="">All Types</option>
+                    {% for val, lbl in loan_type_choices %}
+                    <option value="{{ val }}" {% if current_loan_type == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="id_status" class="form-label small fw-medium mb-1">Status</label>
+                <select id="id_status" name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    {% for val, lbl in status_choices %}
+                    <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">Filter</button>
+                <a href="{% url 'loans:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- HTMX-Swapped Loans Table -->
+<div id="loansTableWrapper">
+    {% include "loans/_loan_table.html" %}
+</div>
+{% endblock %}

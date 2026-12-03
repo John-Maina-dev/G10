@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Audit Reports &amp; Findings | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Audit Reports &amp; Findings Register{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h4 fw-bold mb-1">Audit Reports &amp; Findings Register</h2>
+            <div class="small text-muted">Open Findings: <strong>{{ report.open_findings_count }}</strong> &bull; Verified Closed: <strong>{{ report.closed_findings_count }}</strong></div>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'governance:audit_dashboard' %}" class="btn btn-outline-primary btn-sm">Audit Management</a>
+            <a href="?export=pdf" class="btn btn-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>Export PDF</a>
+            <a href="?export=xlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+        </div>
+    </div>
+</div>
+
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3"><h3 class="h6 fw-bold mb-0">Uploaded Audit Reports</h3></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Code</th><th>FY</th><th>Title</th><th>Opinion</th><th>Submitted</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for r in report.reports %}
+                <tr>
+                    <td><a href="{{ r.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ r.report_code }}</a></td>
+                    <td>{{ r.financial_year }}</td>
+                    <td class="fw-medium">{{ r.title }}</td>
+                    <td><span class="badge text-bg-{{ r.opinion_badge_class }}">{{ r.get_opinion_display }}</span></td>
+                    <td>{{ r.submitted_date|date:"d M Y" }}</td>
+                    <td><span class="badge text-bg-{{ r.status_badge_class }}">{{ r.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-3">No audit reports uploaded yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3"><h3 class="h6 fw-bold mb-0">Audit Findings</h3></div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light"><tr><th>Code</th><th>Report</th><th>Area &amp; Finding</th><th>Severity</th><th>Owner</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for f in report.findings %}
+                <tr>
+                    <td><code>{{ f.finding_code }}</code></td>
+                    <td><a href="{{ f.report.get_absolute_url }}">{{ f.report.report_code }}</a></td>
+                    <td><div class="fw-medium">{{ f.title }}</div><div class="text-muted">{{ f.area }}</div></td>
+                    <td><span class="badge text-bg-{{ f.severity_badge_class }}">{{ f.get_severity_display }}</span></td>
+                    <td>{{ f.responsible_officer.display_name|default:"—" }}</td>
+                    <td><span class="badge text-bg-{{ f.status_badge_class }}">{{ f.get_status_display }}</span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-3">No audit findings logged.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

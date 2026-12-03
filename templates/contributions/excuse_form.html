@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Excuse Monthly Share | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Valid Reason Excuse{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Excuse {{ obligation.period_label }} — {{ obligation.member.full_name }}</h2>
+                <a href="{% url 'contributions:member_ledger' obligation.member.pk %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Recording an approved valid reason waives unpaid default penalty for
+                    <strong>{{ obligation.period_label }}</strong> and excludes this month from the
+                    constitutional 3-month loss-of-membership trigger.
+                </p>
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="{{ form.excuse_note.id_for_label }}" class="form-label small fw-medium">
+                            {{ form.excuse_note.label }} <span class="text-danger">*</span>
+                        </label>
+                        {{ form.excuse_note }}
+                        {% for err in form.excuse_note.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-end gap-2">
+                        <a href="{% url 'contributions:member_ledger' obligation.member.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-g10 btn-sm">Save Excuse</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

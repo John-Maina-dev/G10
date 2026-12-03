@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}File Resignation Notice | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Voluntary Resignation Notice ({{ CONSTITUTION.RESIGNATION_NOTICE_MONTHS }} Months){% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0"><i class="bi bi-envelope-paper text-primary me-2"></i>Submit Resignation Notice to Secretary</h2>
+                <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info small mb-4">
+                    Per constitution, resignation requires a written letter to the Secretary with
+                    <strong>{{ CONSTITUTION.RESIGNATION_NOTICE_MONTHS }} months advance notice</strong>,
+                    and incurs a <strong>{{ CONSTITUTION.EXIT_SHARE_DEDUCTION_PCT }}% deduction</strong> from total shares before settlement.
+                </div>
+                {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-7">
+                            <label class="form-label fw-medium">Member</label>
+                            {{ form.member }}
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label class="form-label fw-medium">Notice Letter Date</label>
+                            {{ form.notice_date }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Signed Resignation Letter (Optional Upload)</label>
+                            {{ form.resignation_letter }}
+                            <div class="form-text">{{ form.resignation_letter.help_text }}</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Remarks / Reason</label>
+                            {{ form.reason_notes }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-g10">Submit Resignation Notice</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

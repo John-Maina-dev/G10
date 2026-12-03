@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Annual Dividends | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Annual Dividend Engine{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-award text-success me-2"></i>Annual Dividend Schedules &amp; Payouts
+            </h2>
+            <p class="small text-muted mb-0">
+                Pool = realized penalties + loan interest for the year &bull;
+                Weighted by that year's share contributions &bull;
+                Loan &amp; share arrears offset before payout &bull;
+                &gt;{{ CONSTITUTION.LOAN_ARREARS_AGM_DEDUCTION_MONTHS }}-month loan arrears deducted from shares at the AGM.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'finance:discipline_dashboard' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-gavel me-1"></i>AGM Arrears Flags
+            </a>
+            {% if can_prepare_dividends %}
+            <a href="{% url 'finance:dividend_generate' %}" class="btn btn-g10 btn-sm">
+                <i class="bi bi-calculator me-1"></i>Generate Dividend Schedule
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Live Current-Year Dividend Pool Preview -->
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-2">
+        <span class="small fw-bold text-uppercase text-muted">
+            <i class="bi bi-bar-chart-line me-1 text-success"></i>Live FY {{ current_year }} Dividend Pool (Year-to-Date)
+        </span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-6 col-xl-3">
+                <div class="border rounded p-3 h-100">
+                    <div class="small text-muted">Loan Interest Collected</div>
+                    <div class="h5 fw-bold text-primary g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ ytd_pool.loan_interest_pool|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="border rounded p-3 h-100">
+                    <div class="small text-muted">Loan Late Penalties (5%/mo)</div>
+                    <div class="h5 fw-bold text-warning g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ ytd_pool.loan_penalties_pool|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="border rounded p-3 h-100">
+                    <div class="small text-muted">Share Default Penalties + Fines</div>
+                    <div class="h5 fw-bold text-danger g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ ytd_pool.share_default_penalties_pool|add:ytd_pool.fines_pool|floatformat:2|intcomma }}
+                    </div>
+                    <div class="small text-muted">
+                        Share defaults: {{ ytd_pool.share_default_penalties_pool|floatformat:2|intcomma }} |
+                        Fines: {{ ytd_pool.fines_pool|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="border rounded p-3 h-100 bg-success bg-opacity-10 border-success border-opacity-25">
+                    <div class="small text-success fw-semibold">Total FY {{ current_year }} Pool</div>
+                    <div class="h4 fw-bold text-success g10-money mb-0">
+                        {{ CURRENCY_SYMBOL }} {{ ytd_pool.total_dividend_pool|floatformat:2|intcomma }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dividend Cycles Table -->
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-table me-2 text-success"></i>Annual Dividend Cycles &amp; Payout Register
+        </h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Cycle Code</th>
+                    <th>Financial Year</th>
+                    <th class="text-end">Total Pool</th>
+                    <th class="text-end">AGM &gt;6m Share Ded.</th>
+                    <th class="text-end">Loan &amp; Share Offsets</th>
+                    <th class="text-end">Net Cash Payout</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cycle in cycles %}
+                <tr>
+                    <td class="fw-semibold">
+                        <a href="{% url 'finance:dividend_detail' cycle.pk %}" class="text-decoration-none">
+                            {{ cycle.cycle_code }}
+                        </a>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">FY {{ cycle.financial_year }}</div>
+                        <div class="text-muted">{{ cycle.period_start|date:"d M Y" }} &ndash; {{ cycle.period_end|date:"d M Y" }}</div>
+                    </td>
+                    <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ cycle.total_dividend_pool|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-danger">{{ CURRENCY_SYMBOL }} {{ cycle.total_agm_share_deductions|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-warning fw-medium">{{ CURRENCY_SYMBOL }} {{ cycle.total_offsets_applied|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money text-success fw-bold">{{ CURRENCY_SYMBOL }} {{ cycle.total_net_payout|floatformat:2|intcomma }}</td>
+                    <td>
+                        <span class="badge text-bg-{{ cycle.status_badge_class }}">{{ cycle.get_status_display }}</span>
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'finance:dividend_detail' cycle.pk %}" class="btn btn-outline-secondary btn-sm">
+                            Open Schedule
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No annual dividend schedules have been generated yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Recommend Member Expulsion | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}File Expulsion Recommendation{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="alert alert-danger border small mb-3">
+            <strong>2/3 Constitutional Rule:</strong> Filing a recommendation does NOT expel the member immediately.
+            A verified <strong>2/3 majority vote</strong> at a general meeting is mandatory before expulsion can be enacted.
+        </div>
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">Expulsion Recommendation</h2>
+                <a href="{% url 'finance:discipline_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        {% for field in form %}
+                        <div class="{% if field.name == 'summary_of_charges' %}col-12{% else %}col-12 col-md-6{% endif %}">
+                            <label for="{{ field.id_for_label }}" class="form-label small fw-medium">
+                                {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                            </label>
+                            {{ field }}
+                            {% for err in field.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+                        <a href="{% url 'finance:discipline_dashboard' %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                        <button type="submit" class="btn btn-danger btn-sm">File Recommendation</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

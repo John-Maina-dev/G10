@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Record Member Death Exit | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Record Member Death &amp; Estate Settlement{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h5 fw-bold mb-0"><i class="bi bi-heartbreak text-dark me-2"></i>Member Death Exit &amp; Next of Kin Vesting</h2>
+                <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-light border small mb-4">
+                    Per constitution, upon death of a member: <strong>100% of shares less obligations</strong> are paid to the
+                    Next of Kin or Trustee (0% exit deduction), and all <strong>investment project shares vest in the Next of Kin</strong>
+                    through the Secretary.
+                </div>
+                {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-7">
+                            <label class="form-label fw-medium">Member</label>
+                            {{ form.member }}
+                        </div>
+                        <div class="col-12 col-md-5">
+                            <label class="form-label fw-medium">Date of Passing</label>
+                            {{ form.death_date }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">{{ form.death_certificate_ref.label }}</label>
+                            {{ form.death_certificate_ref }}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-medium">Notes</label>
+                            {{ form.notes }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'governance:dashboard' %}" class="btn btn-outline-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-dark">Record Death Exit</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

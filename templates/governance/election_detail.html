@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ election.election_code }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}AGM Election — {{ election.election_code }}{% endblock %}
+
+{% block content %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="h4 fw-bold mb-0">{{ election.title }}</h2>
+                <span class="badge text-bg-{{ election.status_badge_class }}">{{ election.get_status_display }}</span>
+            </div>
+            <div class="small text-muted">
+                {{ election.agm_meeting_reference }} &bull; AGM Date: {{ election.agm_date|date:"d M Y" }} &bull;
+                Term: <strong>{{ election.term_years }} years</strong> &bull; Eligible Voters: {{ election.total_eligible_voters }}
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'governance:election_list' %}" class="btn btn-outline-secondary btn-sm">All Elections</a>
+            {% if can_enact_governance %}
+                {% if election.status == 'NOMINATIONS_OPEN' %}
+                <form method="post" action="{% url 'governance:election_action' election.pk 'open-voting' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-warning text-dark btn-sm">Open AGM Voting</button>
+                </form>
+                {% elif election.status == 'VOTING_OPEN' %}
+                <form method="post" action="{% url 'governance:election_action' election.pk 'declare' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-sm">Close Voting &amp; Declare Winners</button>
+                </form>
+                {% elif election.status == 'RESULTS_DECLARED' %}
+                <form method="post" action="{% url 'governance:election_action' election.pk 'induct' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success btn-sm">Induct Winners ({{ election.term_years }}-Year Terms &amp; Handovers)</button>
+                </form>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if election.status == 'NOMINATIONS_OPEN' and can_enact_governance %}
+<div class="card g10-card bg-white mb-4">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Nominate Active Member Candidate</h3>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'governance:election_nominate' election.pk %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-2"><label class="form-label small mb-1">Office</label>{{ candidate_form.office }}</div>
+            <div class="col-md-3"><label class="form-label small mb-1">Candidate</label>{{ candidate_form.member }}</div>
+            <div class="col-md-2"><label class="form-label small mb-1">Proposer</label>{{ candidate_form.nominated_by }}</div>
+            <div class="col-md-2"><label class="form-label small mb-1">Seconder</label>{{ candidate_form.seconded_by }}</div>
+            <div class="col-md-2"><label class="form-label small mb-1">Manifesto</label>{{ candidate_form.manifesto }}</div>
+            <div class="col-md-1"><button type="submit" class="btn btn-g10 btn-sm w-100">Add</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+    {% for sec in office_sections %}
+    <div class="col-12 col-lg-6">
+        <div class="card g10-card bg-white h-100">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                <h3 class="h6 fw-bold mb-0">{{ sec.office_label }}</h3>
+                {% if sec.user_has_voted %}<span class="badge text-bg-success">You Voted</span>{% endif %}
+            </div>
+            <ul class="list-group list-group-flush small">
+                {% for cand in sec.candidates %}
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-semibold">
+                            {{ cand.member.full_name }} ({{ cand.member.member_number }})
+                            {% if cand.is_winner %}<span class="badge text-bg-success ms-1">ELECTED</span>{% endif %}
+                        </div>
+                        {% if cand.manifesto %}<div class="text-muted">{{ cand.manifesto }}</div>{% endif %}
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge text-bg-light border text-dark">{{ cand.votes_received }} vote(s)</span>
+                        {% if election.status == 'VOTING_OPEN' and current_member and not sec.user_has_voted %}
+                        <form method="post" action="{% url 'governance:election_vote' election.pk cand.pk %}" class="m-0">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-success btn-sm">Vote</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </li>
+                {% empty %}
+                <li class="list-group-item text-muted text-center py-3">No candidates nominated for this office.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if election.handovers.all %}
+<div class="card g10-card bg-white">
+    <div class="card-header bg-white border-bottom py-3">
+        <h3 class="h6 fw-bold mb-0">Generated Officer Handover Dossiers</h3>
+    </div>
+    <ul class="list-group list-group-flush small">
+        {% for h in election.handovers.all %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+                <a href="{{ h.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ h.handover_code }}</a> —
+                {{ h.get_office_display }} ({{ h.outgoing_member.full_name }} &rarr; {{ h.incoming_member.full_name }})
+            </div>
+            <span class="badge text-bg-{{ h.status_badge_class }}">{{ h.get_status_display }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endblock %}
+

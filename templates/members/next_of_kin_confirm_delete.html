@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Remove Next of Kin{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-7 col-lg-6">
+        <div class="card g10-card bg-white">
+            <div class="card-header bg-white border-bottom py-3">
+                <h2 class="h6 fw-bold text-danger mb-0">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Confirm Removal
+                </h2>
+            </div>
+            <div class="card-body">
+                <p class="small mb-3">
+                    Are you sure you want to remove <strong>{{ nominee.full_name }}</strong>
+                    ({{ nominee.get_relationship_display }}, {{ nominee.allocation_percentage }}%)
+                    from <strong>{{ member.full_name }}</strong>'s confidential Next of Kin records?
+                </p>
+                <form method="post" class="d-flex justify-content-end gap-2">
+                    {% csrf_token %}
+                    <a href="{% url 'members:detail' member.pk %}" class="btn btn-outline-secondary btn-sm">Cancel</a>
+                    <button type="submit" class="btn btn-danger btn-sm">
+                        <i class="bi bi-trash me-1"></i>Remove Nomination
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

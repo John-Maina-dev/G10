@@ -1,0 +1,120 @@
+{% load humanize %}
+<div class="card g10-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>
+                        <a href="?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == 'loan_number' %}-loan_number{% else %}loan_number{% endif %}"
+                           hx-get="{% url 'loans:list' %}?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == 'loan_number' %}-loan_number{% else %}loan_number{% endif %}"
+                           hx-target="#loansTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Loan No.
+                            <i class="bi bi-arrow-{% if current_sort == 'loan_number' %}up{% elif current_sort == '-loan_number' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th>Member</th>
+                    <th>Type &amp; Tenure</th>
+                    <th class="text-end">
+                        <a href="?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == '-approved_amount' %}approved_amount{% else %}-approved_amount{% endif %}"
+                           hx-get="{% url 'loans:list' %}?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == '-approved_amount' %}approved_amount{% else %}-approved_amount{% endif %}"
+                           hx-target="#loansTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Approved
+                            <i class="bi bi-arrow-{% if current_sort == 'approved_amount' %}up{% elif current_sort == '-approved_amount' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th class="text-end">Outstanding</th>
+                    <th>
+                        <a href="?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == 'status' %}-status{% else %}status{% endif %}"
+                           hx-get="{% url 'loans:list' %}?q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={% if current_sort == 'status' %}-status{% else %}status{% endif %}"
+                           hx-target="#loansTableWrapper"
+                           hx-push-url="true"
+                           class="g10-sort-link">
+                            Status
+                            <i class="bi bi-arrow-{% if current_sort == 'status' %}up{% elif current_sort == '-status' %}down{% else %}down-up text-muted{% endif %}"></i>
+                        </a>
+                    </th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for loan in loans %}
+                <tr>
+                    <td>
+                        <a href="{% url 'loans:detail' loan.pk %}" class="fw-semibold text-decoration-none">
+                            {{ loan.loan_number }}
+                        </a>
+                        {% if loan.is_top_up %}
+                        <span class="badge text-bg-info bg-opacity-25 text-dark ms-1">Top-Up</span>
+                        {% endif %}
+                        <div class="text-muted">{{ loan.application_date|date:"d M Y" }}</div>
+                    </td>
+                    <td>
+                        <a href="{% url 'loans:member_statement' loan.member.pk %}" class="text-decoration-none fw-medium">
+                            {{ loan.member.full_name }}
+                        </a>
+                        <div class="text-muted">{{ loan.member.member_number }}</div>
+                    </td>
+                    <td>
+                        <div>{{ loan.get_loan_type_display }}</div>
+                        <div class="text-muted">{{ loan.tenure_months }} mo @ {{ loan.interest_rate_pct }}%</div>
+                    </td>
+                    <td class="text-end g10-money fw-semibold">
+                        {{ CURRENCY_SYMBOL }} {{ loan.approved_amount|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-end g10-money {% if loan.total_outstanding > 0 %}text-primary fw-semibold{% else %}text-muted{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ loan.total_outstanding|floatformat:2|intcomma }}
+                    </td>
+                    <td>
+                        <span class="badge text-bg-{{ loan.status_badge_class }}">{{ loan.get_status_display }}</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'loans:detail' loan.pk %}" class="btn btn-outline-primary btn-sm">Open</a>
+                        {% if can_record_money and loan.status == 'ACTIVE' %}
+                        <a href="{% url 'loans:repay' loan.pk %}" class="btn btn-g10 btn-sm">Repay</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="p-0">
+                        {% include "partials/empty_state.html" with icon="bi-cash-coin" title="No loan applications found" message="Try clearing your filter criteria or start a new loan application." %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if is_paginated %}
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+        <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+        <nav aria-label="Loans pagination">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link"
+                       href="?page={{ page_obj.previous_page_number }}&q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={{ current_sort }}"
+                       hx-get="{% url 'loans:list' %}?page={{ page_obj.previous_page_number }}&q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={{ current_sort }}"
+                       hx-target="#loansTableWrapper"
+                       hx-push-url="true">Previous</a>
+                </li>
+                {% endif %}
+                {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link"
+                       href="?page={{ page_obj.next_page_number }}&q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={{ current_sort }}"
+                       hx-get="{% url 'loans:list' %}?page={{ page_obj.next_page_number }}&q={{ current_query|urlencode }}&loan_type={{ current_loan_type }}&status={{ current_status }}&sort={{ current_sort }}"
+                       hx-target="#loansTableWrapper"
+                       hx-push-url="true">Next</a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
