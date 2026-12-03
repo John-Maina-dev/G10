@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # G-10 Self Help Group Management System
 
 A Django web application for managing the **G-10 Self Help Group** (Kitale, Kenya — formed **28 April 2019**), implementing the group's constitution across membership, shares, loans, welfare, investments, meetings, I&M Bank signatory controls, dividends, fines, governance, and reporting.
@@ -153,3 +154,6 @@ python -m pip install "mysqlclient>=2.2"
 python manage.py migrate
 ```
 
+=======
+# G10
+>>>>>>> dd5f4b9cc9440286b43ca7d14f2c245efc63caa9
