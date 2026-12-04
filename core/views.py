@@ -368,7 +368,9 @@ class AuditLogListView(RolePermissionRequiredMixin, ListView):
         context["is_system_admin"] = is_admin
         context["allow_audit_log_deletion"] = allow_deletion
         context["can_delete_audit_logs"] = is_admin and allow_deletion
-        context["deletion_records"] = AuditDeletionRecord.objects.select_related("deleted_by").all()[:100]
+        context["deletion_records"] = AuditDeletionRecord.objects.select_related(
+            "deleted_by", "target_user"
+        ).all()[:100]
         context["deletion_records_count"] = AuditDeletionRecord.objects.count()
         return context
 

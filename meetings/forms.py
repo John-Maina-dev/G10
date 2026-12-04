@@ -40,6 +40,19 @@ class MeetingScheduleForm(forms.Form):
         label="Issue official notice immediately (In-App + Email + SMS-ready)",
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
+    is_backdated = forms.BooleanField(
+        required=False,
+        label="Backdated historical meeting (marks HELD, skips notices)",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    backdate_reason = forms.CharField(
+        required=False,
+        max_length=255,
+        label="Reason for Backdated Meeting",
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "e.g. Recording past meeting minutes from paper minute book"}
+        ),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -9,6 +9,7 @@
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <h2 class="h4 fw-bold mb-0">{{ meeting.title }}</h2>
                 <span class="badge text-bg-{{ meeting.status_badge_class }}">{{ meeting.get_status_display }}</span>
+                {% if meeting.data_source == 'IMPORTED' %}<span class="badge text-bg-info text-dark">Imported</span>{% elif meeting.data_source == 'BACKDATED' %}<span class="badge text-bg-warning text-dark">Backdated</span>{% endif %}
                 {% if meeting.is_minutes_confirmed %}
                 <span class="badge text-bg-success"><i class="bi bi-patch-check me-1"></i>Minutes Confirmed</span>
                 {% endif %}

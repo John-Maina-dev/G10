@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+{% block title %}Account Approval &amp; Status Log | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Account Approval &amp; Status Audit Trail{% endblock %}
+
+{% block content %}
+<div class="card g10-card mb-4">
+    <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <h2 class="h4 fw-bold mb-1">
+                <i class="bi bi-person-check text-primary me-2"></i>Account Approval &amp; Status Audit Trail
+            </h2>
+            <p class="small text-muted mb-0">
+                Tracks every account registration, admin approval, rejection, role assignment, suspension, reactivation, deactivation, archive, and password reset link action.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if can_manage_users %}
+            <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-people me-1"></i>Users &amp; Roles
+            </a>
+            {% endif %}
+            <a href="{% url 'core:audit_log' %}" class="btn btn-outline-dark btn-sm">
+                <i class="bi bi-shield-lock me-1"></i>Security Audit Log
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Tabs: Approval Log Entries vs Permanent Deletion History -->
+<ul class="nav nav-tabs mb-4" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link {% if active_tab == 'entries' %}active fw-semibold{% endif %}"
+           href="{% url 'accounts:approval_log_list' %}?tab=entries">
+            <i class="bi bi-list-ul me-1"></i>Approval &amp; Status Logs
+            <span class="badge text-bg-secondary ms-1">{{ filtered_count }}</span>
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link {% if active_tab == 'deletions' %}active fw-semibold{% endif %}"
+           href="{% url 'accounts:approval_log_list' %}?tab=deletions">
+            <i class="bi bi-trash3 me-1 text-danger"></i>Deletion History (Permanent)
+            <span class="badge text-bg-{% if deletion_records_count %}danger{% else %}secondary{% endif %} ms-1">{{ deletion_records_count }}</span>
+        </a>
+    </li>
+</ul>
+
+{% if active_tab == 'deletions' %}
+<!-- Permanent, Non-Deletable Deletion History Tab -->
+<div class="card g10-card">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-shield-exclamation text-danger me-2"></i>Permanent Approval Log Deletion History</h3>
+        <small class="text-muted">Every authorized System Admin deletion is permanently recorded here and cannot be deleted from the UI or database manager.</small>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>When</th>
+                    <th>Deleted By</th>
+                    <th>IP Address</th>
+                    <th>Count</th>
+                    <th>Date Range</th>
+                    <th>User Concerned</th>
+                    <th>Exported First?</th>
+                    <th>Reason</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in deletion_records %}
+                <tr>
+                    <td class="text-nowrap">{{ rec.deleted_at|date:"d M Y H:i:s" }}</td>
+                    <td class="fw-semibold">{{ rec.deleted_by_email }}</td>
+                    <td><code>{{ rec.ip_address|default:"—" }}</code></td>
+                    <td><span class="badge text-bg-danger">{{ rec.entries_deleted_count }}</span></td>
+                    <td class="text-nowrap">
+                        <span class="badge text-bg-light border text-dark">{{ rec.scope_type }}</span>
+                        {% if rec.date_from or rec.date_to %}
+                        <span class="text-muted ms-1">{{ rec.date_from|default:"Start" }} &rarr; {{ rec.date_to|default:"Now" }}</span>
+                        {% else %}
+                        <span class="text-muted ms-1">All dates</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if rec.target_user_email %}
+                        <code>{{ rec.target_user_email }}</code>
+                        {% else %}
+                        <span class="text-muted">All / Multiple</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if rec.exported_before_delete %}
+                        <span class="badge text-bg-success">Yes</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">No</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ rec.reason }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No approval or status log entries have ever been deleted.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- Filter & Export / Deletion Controls -->
+<div class="card g10-card mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="entries">
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1" for="id_filter_user">User Concerned</label>
+                <select name="user" id="id_filter_user" class="form-select form-select-sm">
+                    <option value="">All Users</option>
+                    {% for u in users_for_filter %}
+                    <option value="{{ u.pk }}" {% if current_user_id == u.pk|stringformat:"d" %}selected{% endif %}>
+                        {{ u.display_name }} ({{ u.email }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="id_filter_action">Action</label>
+                <select name="action" id="id_filter_action" class="form-select form-select-sm">
+                    <option value="">All Actions</option>
+                    {% for val, label in action_choices %}
+                    <option value="{{ val }}" {% if current_action == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="id_filter_date_from">From Date</label>
+                <input type="date" name="date_from" id="id_filter_date_from" value="{{ current_date_from }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="id_filter_date_to">To Date</label>
+                <input type="date" name="date_to" id="id_filter_date_to" value="{{ current_date_to }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" for="id_filter_q">Search</label>
+                <input type="text" name="q" id="id_filter_q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="User, actor, reason...">
+            </div>
+            <div class="col-12 col-md-1 d-flex gap-1">
+                <button type="submit" class="btn btn-g10 btn-sm flex-grow-1" title="Apply filters">
+                    <i class="bi bi-funnel"></i>
+                </button>
+                <a href="{% url 'accounts:approval_log_list' %}" class="btn btn-outline-secondary btn-sm" title="Reset filters">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
+            </div>
+        </form>
+
+        <hr class="my-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary btn-sm"
+                   href="{% url 'accounts:approval_log_export' %}?format=csv&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">
+                    <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                </a>
+                <a class="btn btn-outline-success btn-sm"
+                   href="{% url 'accounts:approval_log_export' %}?format=xlsx&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                </a>
+            </div>
+
+            {% if can_delete_approval_trail %}
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btnBulkDeleteApproval" disabled>
+                    <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedApprovalCount">0</span>)
+                </button>
+                {% if has_active_filter %}
+                <button type="button"
+                        class="btn btn-danger btn-sm"
+                        id="btnFilteredDeleteApproval"
+                        {% if not filtered_count %}disabled{% endif %}
+                        data-filtered-count="{{ filtered_count }}">
+                    <i class="bi bi-funnel-fill me-1"></i>Delete Matching Filters ({{ filtered_count }})
+                </button>
+                {% else %}
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btnRangeOrUserDeleteApproval">
+                    <i class="bi bi-calendar-range me-1"></i>Delete by Date Range / User...
+                </button>
+                {% endif %}
+            </div>
+            {% elif is_system_admin %}
+            <span class="badge text-bg-secondary py-2 px-3">
+                <i class="bi bi-lock me-1"></i>Deletion of approval &amp; status logs is disabled in System Settings &rarr; Security
+            </span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Approval Logs Table -->
+<div class="card g10-card">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    {% if can_delete_approval_trail %}
+                    <th style="width: 34px;">
+                        <input type="checkbox" class="form-check-input" id="selectAllApprovalRows" aria-label="Select all entries on this page">
+                    </th>
+                    {% endif %}
+                    <th>When</th>
+                    <th>User Concerned</th>
+                    <th>Action</th>
+                    <th>Transition</th>
+                    <th>Performed By</th>
+                    <th>IP Address</th>
+                    <th>Role / Member</th>
+                    <th>Reason / Note</th>
+                    {% if can_delete_approval_trail %}
+                    <th class="text-end">Action</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    {% if can_delete_approval_trail %}
+                    <td>
+                        <input type="checkbox" class="form-check-input approval-row-cb" value="{{ log.pk }}" aria-label="Select log #{{ log.pk }}">
+                    </td>
+                    {% endif %}
+                    <td class="text-nowrap">{{ log.created_at|date:"d M Y H:i:s" }}</td>
+                    <td>
+                        <a href="{% url 'accounts:user_detail' log.user.pk %}" class="fw-semibold text-decoration-none">{{ log.user.display_name }}</a>
+                        <div class="text-muted">{{ log.user.email }}</div>
+                    </td>
+                    <td class="fw-semibold">{{ log.get_action_display }}</td>
+                    <td>
+                        {% if log.from_status %}<span class="text-muted">{{ log.from_status }}</span> &rarr; {% endif %}
+                        <strong>{{ log.to_status|default:"—" }}</strong>
+                    </td>
+                    <td>{{ log.performed_by.display_name|default:"Self / System" }}</td>
+                    <td><code>{{ log.ip_address|default:"—" }}</code></td>
+                    <td>
+                        {% if log.assigned_role %}{{ log.assigned_role }}{% endif %}
+                        {% if log.linked_member_ref %}<div class="text-muted">{{ log.linked_member_ref }}</div>{% endif %}
+                        {% if not log.assigned_role and not log.linked_member_ref %}—{% endif %}
+                    </td>
+                    <td class="text-muted">{{ log.reason|default:"—" }}</td>
+                    {% if can_delete_approval_trail %}
+                    <td class="text-end text-nowrap">
+                        <button type="button"
+                                class="btn btn-outline-danger btn-sm py-0 px-2 btn-single-delete-approval"
+                                data-log-id="{{ log.pk }}"
+                                data-log-label="{{ log.user.email }} — {{ log.get_action_display }}"
+                                title="Delete log #{{ log.pk }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{% if can_delete_approval_trail %}10{% else %}8{% endif %}" class="text-center text-muted py-4">
+                        No Account Approval &amp; Status log entries match your filters.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if is_paginated %}
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+        <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} entries)</span>
+        <div class="btn-group btn-group-sm">
+            {% if page_obj.has_previous %}
+            <a class="btn btn-outline-secondary" href="?tab=entries&page={{ page_obj.previous_page_number }}&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">Previous</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a class="btn btn-outline-secondary" href="?tab=entries&page={{ page_obj.next_page_number }}&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">Next</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% if can_delete_approval_trail %}
+<!-- Password-Protected Delete Confirmation Modal (System Admin Only) -->
+<div class="modal fade" id="approvalLogDeleteModal" tabindex="-1" aria-labelledby="approvalLogDeleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'accounts:approval_log_delete' %}" id="approvalLogDeleteForm">
+                {% csrf_token %}
+                <input type="hidden" name="scope" id="appLogDelScope" value="bulk">
+                <input type="hidden" name="log_id" id="appLogDelSingleId" value="">
+                <input type="hidden" name="action" value="{{ current_action }}">
+                <input type="hidden" name="q" value="{{ current_query }}">
+                <div id="appLogDelBulkHiddenIds"></div>
+
+                <div class="modal-header bg-danger bg-opacity-10">
+                    <h3 class="modal-title h6 fw-bold text-danger" id="approvalLogDeleteModalLabel">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Approval Log Deletion
+                    </h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="alert alert-danger py-2 mb-3">
+                        You are about to permanently delete <strong id="appLogDelCountText">0 entry/entries</strong> from the
+                        Account Approval &amp; Status Audit Trail. This action cannot be undone and creates a permanent,
+                        non-deletable record in <strong>Deletion History</strong>.
+                    </div>
+
+                    <div id="appLogRangeFields" class="border rounded p-2 mb-3 bg-light" style="display: none;">
+                        <div class="fw-semibold mb-2">Delete Scope (Date Range / User Concerned)</div>
+                        <div class="row g-2">
+                            <div class="col-12">
+                                <label for="id_modal_del_user" class="form-label mb-1">User Concerned (optional)</label>
+                                <select name="user" id="id_modal_del_user" class="form-select form-select-sm">
+                                    <option value="">All Users (requires date range)</option>
+                                    {% for u in users_for_filter %}
+                                    <option value="{{ u.pk }}" {% if current_user_id == u.pk|stringformat:"d" %}selected{% endif %}>
+                                        {{ u.display_name }} ({{ u.email }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label for="id_modal_del_from" class="form-label mb-1">From Date</label>
+                                <input type="date" name="date_from" id="id_modal_del_from" value="{{ current_date_from }}" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-6">
+                                <label for="id_modal_del_to" class="form-label mb-1">To Date</label>
+                                <input type="date" name="date_to" id="id_modal_del_to" value="{{ current_date_to }}" class="form-control form-control-sm">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-2 rounded border bg-light mb-3">
+                        <div class="fw-semibold mb-1"><i class="bi bi-download me-1"></i>Export to Excel/CSV first</div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <a class="btn btn-outline-primary btn-sm"
+                               target="_blank"
+                               href="{% url 'accounts:approval_log_export' %}?format=csv&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}"
+                               onclick="document.getElementById('id_app_exported_first').checked = true;">
+                                <i class="bi bi-filetype-csv me-1"></i>Export to CSV first
+                            </a>
+                            <a class="btn btn-outline-success btn-sm"
+                               target="_blank"
+                               href="{% url 'accounts:approval_log_export' %}?format=xlsx&user={{ current_user_id|urlencode }}&action={{ current_action|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}"
+                               onclick="document.getElementById('id_app_exported_first').checked = true;">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Export to Excel first
+                            </a>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="exported_before_delete" value="1" id="id_app_exported_first">
+                            <label class="form-check-label" for="id_app_exported_first">
+                                I have exported / backed up these logs before deleting
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="id_app_del_reason" class="form-label fw-semibold">Reason for Deletion (required)</label>
+                        <textarea name="reason" id="id_app_del_reason" rows="2" class="form-control form-control-sm" required minlength="5"
+                                  placeholder="e.g., Purging archived onboarding approval logs after quarterly export..."></textarea>
+                    </div>
+                    <div class="mb-1">
+                        <label for="id_app_del_password" class="form-label fw-semibold">Re-enter Your System Admin Password (required)</label>
+                        <input type="password" name="admin_password" id="id_app_del_password" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold">
+                        <i class="bi bi-trash-fill me-1"></i>Confirm Permanent Deletion
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if can_delete_approval_trail and active_tab == 'entries' %}
+<script>
+(function () {
+    const modalEl = document.getElementById("approvalLogDeleteModal");
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+
+    const selectAllCb = document.getElementById("selectAllApprovalRows");
+    const rowCbs = Array.from(document.querySelectorAll(".approval-row-cb"));
+    const btnBulk = document.getElementById("btnBulkDeleteApproval");
+    const btnFiltered = document.getElementById("btnFilteredDeleteApproval");
+    const btnRange = document.getElementById("btnRangeOrUserDeleteApproval");
+    const countSpan = document.getElementById("selectedApprovalCount");
+
+    const scopeInput = document.getElementById("appLogDelScope");
+    const singleIdInput = document.getElementById("appLogDelSingleId");
+    const hiddenHolder = document.getElementById("appLogDelBulkHiddenIds");
+    const countText = document.getElementById("appLogDelCountText");
+    const rangeFields = document.getElementById("appLogRangeFields");
+    const pwdInput = document.getElementById("id_app_del_password");
+
+    function syncSelection() {
+        const checked = rowCbs.filter((cb) => cb.checked);
+        if (countSpan) countSpan.textContent = checked.length;
+        if (btnBulk) btnBulk.disabled = checked.length === 0;
+        if (selectAllCb) {
+            selectAllCb.checked = rowCbs.length > 0 && checked.length === rowCbs.length;
+            selectAllCb.indeterminate = checked.length > 0 && checked.length < rowCbs.length;
+        }
+    }
+
+    if (selectAllCb) {
+        selectAllCb.addEventListener("change", () => {
+            rowCbs.forEach((cb) => { cb.checked = selectAllCb.checked; });
+            syncSelection();
+        });
+    }
+    rowCbs.forEach((cb) => cb.addEventListener("change", syncSelection));
+
+    function openDeleteModal(scope, countLabel, singleId, ids, showRangeBox) {
+        scopeInput.value = scope;
+        singleIdInput.value = singleId || "";
+        hiddenHolder.innerHTML = "";
+        (ids || []).forEach((id) => {
+            const inp = document.createElement("input");
+            inp.type = "hidden";
+            inp.name = "log_ids";
+            inp.value = id;
+            hiddenHolder.appendChild(inp);
+        });
+        countText.textContent = countLabel;
+        if (rangeFields) rangeFields.style.display = showRangeBox ? "block" : "none";
+        if (pwdInput) pwdInput.value = "";
+        modal.show();
+    }
+
+    document.querySelectorAll(".btn-single-delete-approval").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-log-id");
+            const lbl = btn.getAttribute("data-log-label") || "1 entry";
+            openDeleteModal("single", "1 entry (" + lbl + ")", id, [], false);
+        });
+    });
+
+    if (btnBulk) {
+        btnBulk.addEventListener("click", () => {
+            const ids = rowCbs.filter((cb) => cb.checked).map((cb) => cb.value);
+            if (!ids.length) return;
+            openDeleteModal("bulk", ids.length + " selected entry/entries", "", ids, false);
+        });
+    }
+
+    if (btnFiltered) {
+        btnFiltered.addEventListener("click", () => {
+            const n = btnFiltered.getAttribute("data-filtered-count") || "0";
+            openDeleteModal("filtered", n + " matching entry/entries", "", [], true);
+        });
+    }
+
+    if (btnRange) {
+        btnRange.addEventListener("click", () => {
+            openDeleteModal("filtered", "all entries matching the chosen User or Date Range", "", [], true);
+        });
+    }
+})();
+</script>
+{% endif %}
+{% endblock %}
+

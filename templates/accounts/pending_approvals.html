@@ -11,7 +11,10 @@
             Review self-registered and newly created user accounts. Accounts cannot sign in until approved by a System Admin.
         </p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'accounts:approval_log_list' %}" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-clock-history me-1"></i>Approval Log
+        </a>
         <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-people me-1"></i>All Users
         </a>

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Member Statement Confirmations | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Pre-Go-Live Member Statement Confirmations{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Member Statement Preview &amp; Dispute Tracker</h2>
+        <p class="text-muted small mb-0">
+            Every member can review their pre-go-live statement preview and click <strong>Confirm my statement</strong> or <strong>Dispute</strong> with a comment tracked directly to the Treasurer.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm">Migration Hub</a>
+        <a href="{% url 'data_migration:reconciliation' %}" class="btn btn-outline-success btn-sm">Reconciliation</a>
+    </div>
+</div>
+
+<div class="card g10-card">
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end">Shares</th>
+                    <th class="text-end">Welfare</th>
+                    <th class="text-end">Loans Out.</th>
+                    <th class="text-end">Fines Owed</th>
+                    <th>Status</th>
+                    <th>Member Comment / Resolution</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in confirmations %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ c.member.full_name }}</div>
+                        <div class="text-muted">{{ c.member.member_number }}</div>
+                    </td>
+                    <td class="text-end g10-money">{{ c.snapshot_shares|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ c.snapshot_welfare|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ c.snapshot_loans_outstanding|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ c.snapshot_fines_owed|floatformat:2|intcomma }}</td>
+                    <td><span class="badge text-bg-{{ c.status_badge_class }}">{{ c.get_status_display }}</span></td>
+                    <td>
+                        {% if c.member_comment %}<div class="text-danger"><strong>Member:</strong> {{ c.member_comment }}</div>{% endif %}
+                        {% if c.treasurer_resolution_note %}<div class="text-success"><strong>Resolved:</strong> {{ c.treasurer_resolution_note }}</div>{% endif %}
+                        {% if not c.member_comment and not c.treasurer_resolution_note %}<span class="text-muted">—</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'data_migration:member_statement_preview' c.member.pk %}" class="btn btn-outline-primary btn-sm py-0 px-2">Preview</a>
+                        {% if can_manage and c.status == 'DISPUTED' %}
+                        <button type="button" class="btn btn-success btn-sm py-0 px-2" data-bs-toggle="collapse" data-bs-target="#resolveBox{{ c.pk }}">Resolve</button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% if can_manage and c.status == 'DISPUTED' %}
+                <tr class="collapse" id="resolveBox{{ c.pk }}">
+                    <td colspan="8" class="bg-light">
+                        <form method="post" action="{% url 'data_migration:resolve_dispute' c.pk %}" class="d-flex gap-2 align-items-center p-2">
+                            {% csrf_token %}
+                            <input type="text" name="resolution_note" class="form-control form-control-sm" required minlength="5"
+                                   placeholder="Enter Treasurer resolution note explaining how the member's dispute was verified/corrected...">
+                            <button type="submit" class="btn btn-success btn-sm text-nowrap">Mark Resolved</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endif %}
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No member statement previews available yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

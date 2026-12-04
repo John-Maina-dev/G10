@@ -176,48 +176,70 @@ def schedule_meeting(
     notice_date: date | None = None,
     allow_rescheduled_date: bool = False,
     send_sms: bool = False,
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ) -> Meeting:
     """
     Schedule a G-10 group meeting enforcing constitutional RBAC & calendar rules:
     - Emergency Meetings: STRICTLY Chairperson ONLY (`CALL_EMERGENCY_MEETING`).
-    - Regular / AGM / Special GM: Chairperson or Secretary (`MANAGE_MEETINGS_AND_MINUTES`).
+    - Regular / AGM / Special GM: Chairperson or Secretary (`MANAGE_MEETINGS_AND_MINUTES`),
+      or Treasurer when recording a historical backdated meeting (`is_backdated=True`).
     - AGM: MUST be held no later than the 4th week of November (`Nov 28`) and auto-seeds fixed AGM agenda.
-    - Regular Meeting: MUST be on the First Sunday of the month (unless `allow_rescheduled_date=True`)
+    - Regular Meeting: MUST be on the First Sunday of the month (unless `allow_rescheduled_date=True` or `is_backdated=True`)
       and auto-seeds the exact 8-part constitutional agenda.
     """
-    if meeting_type == MeetingType.EMERGENCY:
-        if not has_role_permission(called_by, PermissionCode.CALL_EMERGENCY_MEETING):
-            raise PermissionDenied("Constitutional rule: ONLY the Chairperson may call an Emergency Meeting.")
+    from accounts.permissions import can_record_money
+    from core.audit import record_audit_event
+    from core.constants import RecordSource
+    from core.models import AuditCategory
+
+    if is_backdated:
+        if not (
+            can_record_money(called_by)
+            or has_role_permission(called_by, PermissionCode.MANAGE_MEETINGS_AND_MINUTES)
+        ):
+            raise PermissionDenied("Backdated historical meetings require Treasurer, Chairperson, or Secretary permission.")
+        cleaned_bd_reason = (backdate_reason or "").strip()
+        if len(cleaned_bd_reason) < 5:
+            raise ValidationError(
+                {"backdate_reason": "Provide a clear reason for this backdated meeting (at least 5 characters)."}
+            )
     else:
-        if not has_role_permission(called_by, PermissionCode.MANAGE_MEETINGS_AND_MINUTES):
-            raise PermissionDenied("Only the Chairperson or Secretary may schedule group meetings.")
+        cleaned_bd_reason = ""
+        if meeting_type == MeetingType.EMERGENCY:
+            if not has_role_permission(called_by, PermissionCode.CALL_EMERGENCY_MEETING):
+                raise PermissionDenied("Constitutional rule: ONLY the Chairperson may call an Emergency Meeting.")
+        else:
+            if not has_role_permission(called_by, PermissionCode.MANAGE_MEETINGS_AND_MINUTES):
+                raise PermissionDenied("Only the Chairperson or Secretary may schedule group meetings.")
 
     if not (title or "").strip():
         raise ValidationError({"title": "Meeting title is required."})
 
-    # Constitutional date guardrails
-    if meeting_type == MeetingType.AGM:
-        agm_deadline = date(scheduled_date.year, 11, 28)
-        if scheduled_date > agm_deadline:
-            raise ValidationError(
-                {
-                    "scheduled_date": (
-                        f"Constitutional rule: Annual General Meeting (AGM) must be held no later than "
-                        f"the 4th week of November ({agm_deadline.strftime('%d %b %Y')})."
-                    )
-                }
-            )
-    elif meeting_type == MeetingType.REGULAR and not allow_rescheduled_date:
-        expected_sunday = first_sunday_of_month(scheduled_date.year, scheduled_date.month)
-        if scheduled_date != expected_sunday:
-            raise ValidationError(
-                {
-                    "scheduled_date": (
-                        f"Constitutional rule: Regular Monthly Meetings are held on the First Sunday of "
-                        f"each month ({expected_sunday.strftime('%d %b %Y')} for {scheduled_date.strftime('%B %Y')})."
-                    )
-                }
-            )
+    # Constitutional date guardrails (relaxed for historic backdated meetings held on legacy dates)
+    if not is_backdated:
+        if meeting_type == MeetingType.AGM:
+            agm_deadline = date(scheduled_date.year, 11, 28)
+            if scheduled_date > agm_deadline:
+                raise ValidationError(
+                    {
+                        "scheduled_date": (
+                            f"Constitutional rule: Annual General Meeting (AGM) must be held no later than "
+                            f"the 4th week of November ({agm_deadline.strftime('%d %b %Y')})."
+                        )
+                    }
+                )
+        elif meeting_type == MeetingType.REGULAR and not allow_rescheduled_date:
+            expected_sunday = first_sunday_of_month(scheduled_date.year, scheduled_date.month)
+            if scheduled_date != expected_sunday:
+                raise ValidationError(
+                    {
+                        "scheduled_date": (
+                            f"Constitutional rule: Regular Monthly Meetings are held on the First Sunday of "
+                            f"each month ({expected_sunday.strftime('%d %b %Y')} for {scheduled_date.strftime('%B %Y')})."
+                        )
+                    }
+                )
 
     notice_req = get_int_setting(ConstitutionKey.AGM_NOTICE_DAYS) if meeting_type == MeetingType.AGM else 0
     code = _next_code(f"G10-MTG-{scheduled_date.year}-")
@@ -230,9 +252,21 @@ def schedule_meeting(
         venue=(venue or "Kitale").strip(),
         agenda=(agenda or "").strip(),
         notice_required_days=notice_req,
-        status=MeetingStatus.SCHEDULED,
+        status=MeetingStatus.HELD if is_backdated else MeetingStatus.SCHEDULED,
         called_by=called_by,
+        data_source=RecordSource.BACKDATED if is_backdated else RecordSource.LIVE,
+        backdate_reason=cleaned_bd_reason[:255],
     )
+    if is_backdated:
+        issue_notice_now = False
+        record_audit_event(
+            category=AuditCategory.GOVERNANCE,
+            action="BACKDATED_ENTRY_RECORDED",
+            actor=called_by,
+            target=meeting,
+            summary=f"Backdated historical meeting {code} ({scheduled_date}): {meeting.title}. Reason: {cleaned_bd_reason}"[:255],
+            metadata={"meeting_code": code, "scheduled_date": str(scheduled_date), "reason": cleaned_bd_reason},
+        )
     _seed_constitutional_agenda(meeting)
 
     if issue_notice_now:

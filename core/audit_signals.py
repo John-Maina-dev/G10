@@ -210,13 +210,17 @@ def connect_sensitive_model_audit_signals() -> None:
 
     @receiver(post_delete, sender=NextOfKin, weak=False)
     def _audit_nok_delete(sender, instance: NextOfKin, **kwargs):
+        try:
+            member_ref = instance.member.member_number
+        except Exception:
+            member_ref = f"member#{instance.member_id}"
         record_audit_event(
             category=AuditCategory.PRIVACY_NOK,
             action="NOK_DELETED",
             target_model="members.nextofkin",
             target_pk=str(instance.pk),
-            target_repr=f"NextOfKin for {instance.member.member_number}",
-            summary=f"Deleted confidential Next of Kin nomination for {instance.member.member_number}.",
+            target_repr=f"NextOfKin for {member_ref}",
+            summary=f"Deleted confidential Next of Kin nomination for {member_ref}.",
         )
 
     @receiver(post_save, sender=ContributionReceipt, weak=False)

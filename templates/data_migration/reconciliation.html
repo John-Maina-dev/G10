@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Migration Reconciliation | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Pre-Go-Live Reconciliation &amp; Finalization{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Reconciliation Report &amp; Go-Live Finalization</h2>
+        <p class="text-muted small mb-0">
+            Compare Control Totals from G-10's paper/Excel books against imported totals. Migration can only be finalized once every difference is <strong>0.00</strong> (or covered by an explained adjustment approved by both Treasurer and Chairperson).
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Migration Hub</a>
+        {% if reconciliation %}
+        <a href="{% url 'data_migration:reconciliation_export' %}?format=xlsx" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+        </a>
+        <a href="{% url 'data_migration:reconciliation_export' %}?format=pdf" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+        </a>
+        {% endif %}
+        <a href="{% url 'data_migration:member_statements' %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-person-check me-1"></i>Member Confirmations
+        </a>
+    </div>
+</div>
+
+<!-- Step 1: Enter Control Totals from Group's Paper/Excel Books -->
+{% if can_manage %}
+<div class="card g10-card mb-4">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-primary"></i>1. Enter Control Totals from Group's Own Books (Treasurer / Admin)</h3>
+        {% if reconciliation %}
+        <span class="badge text-bg-{{ reconciliation.status_badge_class }}">{{ reconciliation.reconciliation_code }} — {{ reconciliation.get_status_display }}</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <form method="post" class="row g-3 small">
+            {% csrf_token %}
+            <div class="col-12 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.as_of_date.label }}</label>
+                {{ control_form.as_of_date }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_total_shares.label }}</label>
+                {{ control_form.control_total_shares }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_welfare_fund.label }}</label>
+                {{ control_form.control_welfare_fund }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_loans_outstanding.label }}</label>
+                {{ control_form.control_loans_outstanding }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_fines_owed.label }}</label>
+                {{ control_form.control_fines_owed }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_main_bank_balance.label }}</label>
+                {{ control_form.control_main_bank_balance }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_project_bank_balance.label }}</label>
+                {{ control_form.control_project_bank_balance }}
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label fw-semibold mb-1">{{ control_form.control_mpesa_balance.label }}</label>
+                {{ control_form.control_mpesa_balance }}
+            </div>
+            <div class="col-12 col-md-9">
+                <label class="form-label fw-semibold mb-1">Reconciliation Notes</label>
+                {{ control_form.notes }}
+            </div>
+            <div class="col-12 col-md-3 d-flex align-items-end">
+                <button type="submit" class="btn btn-g10 btn-sm w-100 fw-semibold">
+                    <i class="bi bi-save me-1"></i>Save &amp; Compare Control Totals
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if report %}
+<!-- Step 2: Side-by-Side Comparison Table -->
+<div class="card g10-card mb-4 {% if report.is_balanced %}border-success{% else %}border-danger{% endif %}">
+    <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-clipboard2-data me-2 text-primary"></i>2. Control Totals vs. System Imported Totals (As at {{ reconciliation.as_of_date|date:"d M Y" }})</h3>
+        {% if reconciliation.status == 'FINALIZED' %}
+        <span class="badge text-bg-success"><i class="bi bi-lock-fill me-1"></i>Finalized on {{ reconciliation.finalized_at|date:"d M Y, H:i" }}</span>
+        {% elif report.is_balanced %}
+        <span class="badge text-bg-success"><i class="bi bi-check-circle-fill me-1"></i>All 7 Control Totals Reconciled (0.00 Difference)</span>
+        {% else %}
+        <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Unresolved Differences — Finalization Blocked</span>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Control Category</th>
+                    <th class="text-end">Control Total (Books)</th>
+                    <th class="text-end">System Imported Total</th>
+                    <th class="text-end">Dual-Approved Adj.</th>
+                    <th class="text-end">Net Difference</th>
+                    <th class="text-center">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.comparison_rows %}
+                <tr class="{% if not row.is_balanced %}table-danger{% else %}table-success bg-opacity-10{% endif %}">
+                    <td class="fw-semibold">{{ row.label }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.control_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.system_total|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ row.approved_adjustments|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money fw-bold {% if not row.is_balanced %}text-danger{% else %}text-success{% endif %}">
+                        {{ CURRENCY_SYMBOL }} {{ row.net_difference|floatformat:2|intcomma }}
+                    </td>
+                    <td class="text-center">
+                        {% if row.is_balanced %}
+                        <span class="badge text-bg-success">Balanced</span>
+                        {% else %}
+                        <span class="badge text-bg-danger">Mismatch</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if reconciliation.status != 'FINALIZED' and can_finalize %}
+    <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="small text-muted">
+            {% if report.is_balanced %}
+            Ready! Finalizing turns off Data Migration Mode and locks records dated on or before <strong>{{ reconciliation.as_of_date|date:"d M Y" }}</strong> read-only (reversals only).
+            {% else %}
+            Resolve every non-zero variance above or post an adjustment approved by both the <strong>Treasurer</strong> and <strong>Chairperson</strong> to enable finalization.
+            {% endif %}
+        </span>
+        <form method="post" action="{% url 'data_migration:finalize' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success btn-sm fw-semibold" {% if not report.is_balanced %}disabled{% endif %}
+                    data-g10-confirm="Finalize Data Migration now? Data Migration Mode will turn OFF and all records on or before the Go-Live Date will become read-only except by reversal entries.">
+                <i class="bi bi-check2-all me-1"></i>Finalize Migration &amp; Go Live
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Step 3: Explained Variance Adjustments (Dual Approval: Treasurer + Chairperson) -->
+<div class="card g10-card mb-4">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-pen me-2 text-primary"></i>3. Explained Variance Adjustments (Requires Treasurer + Chairperson Dual Approval)</h3>
+    </div>
+    <div class="card-body small">
+        {% if can_manage and reconciliation.status != 'FINALIZED' %}
+        <form method="post" action="{% url 'data_migration:adjustment_create' %}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+            {% csrf_token %}
+            <div class="col-12 col-md-3">
+                <label class="form-label fw-semibold mb-1">Category</label>
+                {{ adjustment_form.category }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label fw-semibold mb-1">Member (optional)</label>
+                {{ adjustment_form.member }}
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label fw-semibold mb-1">Signed Amount</label>
+                {{ adjustment_form.amount }}
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label fw-semibold mb-1">Explanation</label>
+                {{ adjustment_form.explanation }}
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-plus-circle me-1"></i>Propose Adjustment Entry
+                </button>
+            </div>
+        </form>
+        {% endif %}
+
+        {% if report.adjustments %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th class="text-end">Amount</th>
+                        <th>Explanation</th>
+                        <th>Treasurer Sign-Off</th>
+                        <th>Chairperson Sign-Off</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for adj in report.adjustments %}
+                    <tr>
+                        <td class="fw-semibold">{{ adj.get_category_display }}{% if adj.member %}<div class="text-muted">{{ adj.member.member_number }}</div>{% endif %}</td>
+                        <td class="text-end g10-money fw-semibold">{{ CURRENCY_SYMBOL }} {{ adj.amount|floatformat:2|intcomma }}</td>
+                        <td>{{ adj.explanation }}{% if adj.journal_entry %}<div class="text-muted">GL: <code>{{ adj.journal_entry.entry_number }}</code></div>{% endif %}</td>
+                        <td>
+                            {% if adj.approved_by_treasurer %}
+                            <span class="badge text-bg-success">{{ adj.approved_by_treasurer.display_name }}</span>
+                            {% else %}
+                            <span class="badge text-bg-warning text-dark">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if adj.approved_by_chairperson %}
+                            <span class="badge text-bg-success">{{ adj.approved_by_chairperson.display_name }}</span>
+                            {% else %}
+                            <span class="badge text-bg-warning text-dark">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if not adj.approved_by_treasurer and can_approve_as_treasurer %}
+                            <form method="post" action="{% url 'data_migration:adjustment_approve' adj.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-success btn-sm py-0 px-2">Approve (Treasurer)</button>
+                            </form>
+                            {% elif not adj.approved_by_chairperson and can_approve_as_chairperson %}
+                            <form method="post" action="{% url 'data_migration:adjustment_approve' adj.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-success btn-sm py-0 px-2">Approve (Chair)</button>
+                            </form>
+                            {% elif adj.is_fully_approved %}
+                            <span class="badge text-bg-success">Dual Approved</span>
+                            {% else %}
+                            <span class="text-muted">Awaiting Officer</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted">No variance adjustments recorded.</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Step 4: Per-Member Reconciliation Breakdown -->
+<div class="card g10-card">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>4. Per-Member Position Breakdown</h3>
+        <a href="{% url 'data_migration:member_statements' %}" class="btn btn-outline-primary btn-sm">Open Member Confirmation Tracker</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Member</th>
+                    <th class="text-end">Total Shares</th>
+                    <th class="text-end">3-Mo Backdated Shares</th>
+                    <th class="text-end">Welfare Paid</th>
+                    <th class="text-end">Loans Outstanding</th>
+                    <th class="text-end">Fines Owed</th>
+                    <th>Member Confirmation</th>
+                    <th class="text-end">Preview</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mr in report.member_rows %}
+                <tr>
+                    <td><strong>{{ mr.member.member_number }}</strong> &mdash; {{ mr.member.full_name }}</td>
+                    <td class="text-end g10-money">{{ mr.shares|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ mr.backdated_shares|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ mr.welfare|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ mr.loans_outstanding|floatformat:2|intcomma }}</td>
+                    <td class="text-end g10-money">{{ mr.fines_owed|floatformat:2|intcomma }}</td>
+                    <td>
+                        {% if mr.confirmation %}
+                        <span class="badge text-bg-{{ mr.confirmation.status_badge_class }}">{{ mr.confirmation.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">Pending</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'data_migration:member_statement_preview' mr.member.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2">Preview</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No members imported yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

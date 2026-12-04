@@ -157,10 +157,13 @@ class MemberStatementReportView(LoginRequiredMixin, View):
             raise PermissionDenied("You do not have permission to access this member's statement.")
 
         fmt = (request.GET.get("export") or "").strip().lower()
+        # `full=1` = complete archival statement (every ledger line); when exported by a System Admin it
+        # is recorded so the member's personal data can later be purged (members.purge_member_personal_data).
+        full_export = (request.GET.get("full") or "").strip() == "1"
         if fmt not in {"pdf", "xlsx"}:
             return redirect("members:statement", pk=member.pk)
 
-        data = build_member_statement_report(member)
+        data = build_member_statement_report(member, full_ledger=full_export)
         c = data["contrib"]
         ls = data["loans_summary"]
         ws = data["welfare_summary"]
@@ -230,6 +233,34 @@ class MemberStatementReportView(LoginRequiredMixin, View):
             for le in data["ledger_entries"]
         ]
 
+        ledger_heading = (
+            "Member Ledger Transactions (Complete History)"
+            if full_export
+            else "Member Ledger Transactions (Most Recent 200)"
+        )
+
+        def _mark_full_export(kind: str) -> None:
+            """Record that a System Admin took a complete archival export (PDF or Excel)."""
+            from accounts.permissions import can_delete_members
+            from core.audit import record_audit_event
+            from core.models import AuditCategory
+
+            if not (full_export and can_delete_members(request.user)):
+                return
+            field = "statement_pdf_exported_at" if kind == "pdf" else "statement_xlsx_exported_at"
+            Member.objects.filter(pk=member.pk).update(**{field: timezone.now()})
+            record_audit_event(
+                category=AuditCategory.PRIVACY_ID,
+                action="MEMBER_FULL_STATEMENT_EXPORTED",
+                actor=request.user,
+                target=member,
+                summary=(
+                    f"System Admin {request.user.email} exported the complete {kind.upper()} statement "
+                    f"of member {member.member_number} ({len(data['ledger_entries'])} ledger line(s))."
+                ),
+                metadata={"format": kind, "ledger_lines": len(data["ledger_entries"])},
+            )
+
         if fmt == "pdf":
             pdf = render_report_pdf(
                 title=title,
@@ -255,13 +286,14 @@ class MemberStatementReportView(LoginRequiredMixin, View):
                         "money_cols": {3, 4, 5},
                     },
                     {
-                        "heading": "Member Ledger Transactions (Most Recent 200)",
+                        "heading": ledger_heading,
                         "headers": ["Date", "Entry Type", "Reference", "Description", "Amount"],
                         "rows": ledger_rows,
                         "money_cols": {4},
                     },
                 ],
             )
+            _mark_full_export("pdf")
             return _pdf_response(pdf, f"G10_Statement_{member.member_number}.pdf")
 
         xlsx = render_report_excel(
@@ -291,6 +323,7 @@ class MemberStatementReportView(LoginRequiredMixin, View):
                 },
             ],
         )
+        _mark_full_export("xlsx")
         return _xlsx_response(xlsx, f"G10_Statement_{member.member_number}.xlsx")
 
 

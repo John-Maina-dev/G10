@@ -12,6 +12,7 @@ from accounts.permissions import (
     can_manage_discipline,
     can_manage_investments,
     can_manage_members,
+    can_manage_migration,
     can_manage_users,
     can_prepare_dividends,
     can_raise_fines,
@@ -19,6 +20,7 @@ from accounts.permissions import (
     can_vest_investment_shares,
     can_view_all_id_numbers,
     can_view_audit_log,
+    can_view_migration,
     has_role_permission,
 )
 from core.cache_utils import (
@@ -113,6 +115,8 @@ def role_permissions_context(request):
             "can_view_banking": False,
             "can_view_discipline": False,
             "can_audit_books": False,
+            "can_manage_migration": False,
+            "can_view_migration": False,
             "current_member_profile": None,
             "pending_approvals_count": 0,
         }
@@ -141,6 +145,8 @@ def role_permissions_context(request):
         "can_view_banking": view_all or is_signatory,
         "can_view_discipline": view_all or raise_fines or manage_disc,
         "can_audit_books": can_audit_books(user),
+        "can_manage_migration": can_manage_migration(user),
+        "can_view_migration": can_view_migration(user),
         "current_member_profile": _get_cached_member_profile_stub(user),
         "pending_approvals_count": _get_cached_pending_approvals_count() if manage_users else 0,
     }

@@ -23,6 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contributions.models import MemberLedgerEntry, PaymentMethod
+from core.constants import RecordSource
 from core.crypto import EncryptedTextField
 from members.models import Member, NextOfKin
 
@@ -172,6 +173,13 @@ class InvestmentProject(models.Model):
         blank=True,
         related_name="created_investment_projects",
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -467,6 +475,13 @@ class MainToProjectTransfer(models.Model):
         help_text="Treasurer who executed the main-to-project bank transfer.",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -597,6 +612,13 @@ class ProjectMemberContribution(models.Model):
         related_name="investment_contribution_record",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -687,6 +709,13 @@ class ProfitDistribution(models.Model):
         related_name="recorded_profit_distributions",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -817,6 +846,13 @@ class InvestmentShareVesting(models.Model):
         help_text="Secretary who executed the vesting from confidential Next of Kin records.",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

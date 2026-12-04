@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contributions.models import MemberLedgerEntry, PaymentMethod
-from core.constants import ConstitutionKey
+from core.constants import ConstitutionKey, RecordSource
 from core.validators import validate_safe_document_upload
 from members.models import Member
 
@@ -241,6 +241,14 @@ class WelfareClaim(models.Model):
         max_digits=14, decimal_places=2, default=ZERO
     )
     fully_refunded_at = models.DateTimeField(null=True, blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -334,6 +342,14 @@ class WelfareRefund(models.Model):
         related_name="welfare_refund_record",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

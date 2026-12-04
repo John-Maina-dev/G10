@@ -190,7 +190,17 @@ def get_sms_backend() -> BaseSMSBackend:
 
 def dispatch_sms(*, phone_number: str, message: str) -> SMSMessageResult:
     """Normalize phone number and dispatch an SMS via the configured pluggable gateway."""
+    from core.migration_guard import is_migration_mode_active
+
     normalized = normalize_kenya_phone(phone_number)
+    if is_migration_mode_active():
+        return SMSMessageResult(
+            success=False,
+            provider="migration_guard",
+            recipient_phone=normalized,
+            status="SKIPPED",
+            error="SMS dispatch is suppressed while Data Migration Mode is active.",
+        )
     if not normalized:
         return SMSMessageResult(
             success=False,

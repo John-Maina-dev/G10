@@ -95,6 +95,23 @@ class CollectFinePaymentForm(forms.Form):
         required=False,
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
     )
+    is_backdated = forms.BooleanField(
+        label="Backdated entry (post fine payment with original date)",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    original_receipt_number = forms.CharField(
+        label="Original Paper Receipt Number (optional — must be unique)",
+        max_length=30,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional original receipt no."}),
+    )
+    backdate_reason = forms.CharField(
+        label="Reason for Backdated Entry (required if Backdated)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Recording historical fine receipt"}),
+    )
 
 
 class ExecuteAGMDeductionForm(forms.Form):

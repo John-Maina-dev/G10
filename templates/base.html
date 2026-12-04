@@ -241,6 +241,28 @@
                     <span>My Account</span>
                 </a>
             </li>
+            {% if can_view_migration %}
+            <li class="nav-item">
+                <a class="nav-link d-flex align-items-center justify-content-between {% if active_nav == 'data_migration' %}active{% endif %}"
+                   href="{% url 'data_migration:hub' %}" title="Existing Records & Data Migration">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-database-up"></i>
+                        <span>Data Migration</span>
+                    </span>
+                    {% if SYS.data_migration_mode %}
+                    <span class="badge rounded-pill text-bg-warning text-dark ms-1">ON</span>
+                    {% endif %}
+                </a>
+            </li>
+            {% elif SYS.data_migration_mode and current_member_profile %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'data_migration' %}active{% endif %}"
+                   href="{% url 'data_migration:member_statement_preview' current_member_profile.pk %}" title="Review & Confirm Pre-Go-Live Statement">
+                    <i class="bi bi-clipboard2-check"></i>
+                    <span>Confirm Statement</span>
+                </a>
+            </li>
+            {% endif %}
             {% if can_manage_users %}
             <li class="nav-item">
                 <a class="nav-link d-flex align-items-center justify-content-between {% if active_nav == 'pending_approvals' %}active{% endif %}"
@@ -275,6 +297,13 @@
                    href="{% url 'core:audit_log' %}" title="Security Audit Log">
                     <i class="bi bi-shield-lock"></i>
                     <span>Audit Log</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'approval_logs' %}active{% endif %}"
+                   href="{% url 'accounts:approval_log_list' %}" title="Account Approval &amp; Status Audit Trail">
+                    <i class="bi bi-person-lines-fill"></i>
+                    <span>Approval &amp; Status Log</span>
                 </a>
             </li>
             {% endif %}
@@ -445,6 +474,24 @@
 
     <!-- Page Body -->
     <main id="g10MainContent" class="flex-grow-1 p-3 p-lg-4" tabindex="-1">
+        {% if SYS.data_migration_mode %}
+        <div class="alert alert-warning border-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3 small d-print-none" role="status">
+            <div>
+                <i class="bi bi-database-fill-gear me-1"></i>
+                <strong>DATA MIGRATION MODE ACTIVE</strong>
+                {% if SYS.migration_go_live_date %}&bull; Cut-Over / Go-Live Date: <strong>{{ SYS.migration_go_live_date|date:"d M Y" }}</strong>{% endif %}
+                &mdash; SMS, emails, in-app alerts, auto penalties, reminders &amp; M-Pesa calls are suppressed.
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {% if can_view_migration %}
+                <a href="{% url 'data_migration:hub' %}" class="btn btn-warning btn-sm py-0 px-2 fw-semibold">Migration Hub</a>
+                <a href="{% url 'data_migration:reconciliation' %}" class="btn btn-outline-dark btn-sm py-0 px-2">Reconcile &amp; Finalize</a>
+                {% elif current_member_profile %}
+                <a href="{% url 'data_migration:member_statement_preview' current_member_profile.pk %}" class="btn btn-warning btn-sm py-0 px-2 fw-semibold">Review &amp; Confirm My Statement</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
         <!-- Print-Only Branded Letterhead -->
         <div class="g10-print-letterhead">
             <div class="d-flex align-items-center gap-3">

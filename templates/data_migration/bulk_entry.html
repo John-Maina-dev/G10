@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Fast Bulk-Entry Grid | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Bulk-Entry Monthly Contributions Grid{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Fast Bulk-Entry Grid (Spreadsheet Style)</h2>
+        <p class="text-muted small mb-0">
+            Tab between cells, add rows, or <strong>paste directly from Excel</strong> (columns: Member No, Month YYYY-MM, Share Paid, Welfare Paid, Date YYYY-MM-DD, Method, Receipt No, Reference, Notes).
+        </p>
+    </div>
+    <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Migration Hub</a>
+</div>
+
+{% if validation and not validation.is_valid %}
+<div class="alert alert-danger small">
+    <strong>Validation found {{ validation.errors|length }} error(s):</strong>
+    <ul class="mb-0 mt-1">
+        {% for err in validation.errors|slice:":15" %}
+        <li>Row {{ err.row }} (<code>{{ err.column }}</code>): {{ err.reason }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% elif validation and validation.is_valid %}
+<div class="alert alert-success small">
+    <strong>Dry-Run Validated!</strong> {{ validation.rows_valid }} row(s) passed (Total: {{ CURRENCY_SYMBOL }} {{ validation.preview_summary.total_monetary }}).
+</div>
+{% endif %}
+
+<div class="card g10-card mb-3">
+    <div class="card-body py-2 small">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnAddRow"><i class="bi bi-plus-lg me-1"></i>Add Row</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnAdd5Rows"><i class="bi bi-plus-square me-1"></i>Add 5 Rows</button>
+                <button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="collapse" data-bs-target="#excelPasteBox">
+                    <i class="bi bi-clipboard-plus me-1"></i>Paste From Excel
+                </button>
+            </div>
+            <div class="fw-semibold">
+                Grid Totals &mdash; Shares: <span id="gridTotalShares" class="text-primary g10-money">0.00</span> &bull;
+                Welfare: <span id="gridTotalWelfare" class="text-success g10-money">0.00</span>
+            </div>
+        </div>
+        <div class="collapse mt-2" id="excelPasteBox">
+            <div class="p-2 border rounded bg-light">
+                <label class="form-label fw-semibold mb-1">Paste tab-separated rows copied straight from Excel / Google Sheets:</label>
+                <textarea id="excelPasteArea" rows="4" class="form-control form-control-sm font-monospace mb-2"
+                          placeholder="G10-001	2026-01	15000	1500	2026-01-25	BANK_DEPOSIT	RCT-101	SLIP-1	Jan 2026"></textarea>
+                <button type="button" class="btn btn-success btn-sm" id="btnApplyExcelPaste">Load Pasted Rows into Grid</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="post" id="bulkGridForm">
+    {% csrf_token %}
+    <input type="hidden" name="rows_json" id="rowsJsonInput" value="[]">
+    <div class="card g10-card mb-3">
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle mb-0 small" id="bulkGridTable">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 36px;">#</th>
+                        <th style="min-width: 170px;">Member *</th>
+                        <th style="min-width: 115px;">Month (YYYY-MM) *</th>
+                        <th style="min-width: 115px;">Share Paid</th>
+                        <th style="min-width: 110px;">Welfare Paid</th>
+                        <th style="min-width: 135px;">Payment Date *</th>
+                        <th style="min-width: 130px;">Method *</th>
+                        <th style="min-width: 140px;">Original Receipt No.</th>
+                        <th style="min-width: 130px;">Reference</th>
+                        <th style="min-width: 150px;">Notes</th>
+                        <th style="width: 36px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="bulkGridBody"></tbody>
+            </table>
+        </div>
+        <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <input type="text" name="batch_notes" class="form-control form-control-sm" style="max-width: 340px;"
+                   placeholder="Optional batch description (e.g. Q1 2026 cashbook entries)">
+            <div class="d-flex gap-2">
+                <button type="submit" name="submit_mode" value="dry_run" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-search me-1"></i>Dry Run Validate
+                </button>
+                <button type="submit" name="submit_mode" value="commit" class="btn btn-g10 btn-sm fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i>Post All Rows Atomically
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<datalist id="g10MembersList">
+    {% for m in members %}
+    <option value="{{ m.member_number }}">{{ m.member_number }} — {{ m.full_name }}</option>
+    {% endfor %}
+</datalist>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const tbody = document.getElementById("bulkGridBody");
+    const defaultMonth = "{{ default_month }}";
+    const defaultDate = "{{ today_iso }}";
+    const methods = [
+        {% for val, lbl in payment_methods %}"{{ val }}",{% endfor %}
+    ];
+
+    function recalcTotals() {
+        let shares = 0, welfare = 0;
+        tbody.querySelectorAll("tr").forEach((tr, idx) => {
+            tr.querySelector(".row-idx").textContent = idx + 1;
+            shares += parseFloat(tr.querySelector('[data-col="share_paid"]').value || "0") || 0;
+            welfare += parseFloat(tr.querySelector('[data-col="welfare_paid"]').value || "0") || 0;
+        });
+        document.getElementById("gridTotalShares").textContent = shares.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById("gridTotalWelfare").textContent = welfare.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    function addRow(data) {
+        const d = data || {};
+        const tr = document.createElement("tr");
+        const opts = methods.map((m) => `<option value="${m}" ${(d.payment_method || "BANK_DEPOSIT") === m ? "selected" : ""}>${m}</option>`).join("");
+        tr.innerHTML = `
+            <td class="text-center text-muted row-idx"></td>
+            <td><input type="text" list="g10MembersList" class="form-control form-control-sm" data-col="member_number" value="${d.member_number || ""}" placeholder="G10-001"></td>
+            <td><input type="text" class="form-control form-control-sm" data-col="month" value="${d.month || defaultMonth}" placeholder="YYYY-MM"></td>
+            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm g10-money" data-col="share_paid" value="${d.share_paid ?? "15000.00"}"></td>
+            <td><input type="number" step="0.01" min="0" class="form-control form-control-sm g10-money" data-col="welfare_paid" value="${d.welfare_paid ?? "1500.00"}"></td>
+            <td><input type="date" class="form-control form-control-sm" data-col="payment_date" value="${d.payment_date || defaultDate}"></td>
+            <td><select class="form-select form-select-sm" data-col="payment_method">${opts}</select></td>
+            <td><input type="text" class="form-control form-control-sm" data-col="receipt_number" value="${d.receipt_number || ""}" placeholder="Optional"></td>
+            <td><input type="text" class="form-control form-control-sm" data-col="reference" value="${d.reference || ""}" placeholder="Slip / M-Pesa"></td>
+            <td><input type="text" class="form-control form-control-sm" data-col="notes" value="${d.notes || ""}"></td>
+            <td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 btn-del-row" title="Remove row">&times;</button></td>
+        `;
+        tbody.appendChild(tr);
+        recalcTotals();
+    }
+
+    tbody.addEventListener("input", recalcTotals);
+    tbody.addEventListener("click", (e) => {
+        const btn = e.target.closest(".btn-del-row");
+        if (btn) {
+            btn.closest("tr").remove();
+            recalcTotals();
+        }
+    });
+
+    document.getElementById("btnAddRow").addEventListener("click", () => addRow({}));
+    document.getElementById("btnAdd5Rows").addEventListener("click", () => { for (let i = 0; i < 5; i++) addRow({}); });
+
+    document.getElementById("btnApplyExcelPaste").addEventListener("click", () => {
+        const text = (document.getElementById("excelPasteArea").value || "").trim();
+        if (!text) return;
+        tbody.innerHTML = "";
+        const lines = text.split(/\r?\n/);
+        lines.forEach((line) => {
+            if (!line.trim()) return;
+            const cols = line.split("\t");
+            if (cols[0] && cols[0].toLowerCase().includes("member")) return; // skip pasted header
+            addRow({
+                member_number: (cols[0] || "").trim(),
+                month: (cols[1] || defaultMonth).trim(),
+                share_paid: (cols[2] || "0").replace(/,/g, "").trim(),
+                welfare_paid: (cols[3] || "0").replace(/,/g, "").trim(),
+                payment_date: (cols[4] || defaultDate).trim(),
+                payment_method: (cols[5] || "BANK_DEPOSIT").trim().toUpperCase(),
+                receipt_number: (cols[6] || "").trim(),
+                reference: (cols[7] || "").trim(),
+                notes: (cols[8] || "").trim(),
+            });
+        });
+        recalcTotals();
+    });
+
+    document.getElementById("bulkGridForm").addEventListener("submit", () => {
+        const payload = [];
+        tbody.querySelectorAll("tr").forEach((tr) => {
+            const obj = {};
+            tr.querySelectorAll("[data-col]").forEach((el) => {
+                obj[el.getAttribute("data-col")] = (el.value || "").trim();
+            });
+            if (obj.member_number) payload.push(obj);
+        });
+        document.getElementById("rowsJsonInput").value = JSON.stringify(payload);
+    });
+
+    // Seed 3 blank rows ready for rapid typing
+    addRow({});
+    addRow({});
+    addRow({});
+})();
+</script>
+{% endblock %}
+

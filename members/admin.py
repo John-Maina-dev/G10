@@ -3,7 +3,7 @@
 from django.contrib import admin
 
 from accounts.models import UserRole
-from members.models import Member, NextOfKin
+from members.models import Member, MemberDeletionRecord, NextOfKin
 
 
 @admin.register(Member)
@@ -77,3 +77,42 @@ class NextOfKinAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return self._is_secretary(request)
+
+
+@admin.register(MemberDeletionRecord)
+class MemberDeletionRecordAdmin(admin.ModelAdmin):
+    """Permanent, non-deletable record of member deletions, archives, and personal-data purges."""
+
+    list_display = (
+        "deleted_at",
+        "member_number",
+        "option_used",
+        "deleted_by_email",
+        "total_records_kept",
+        "ip_address",
+    )
+    list_filter = ("option_used", "deleted_at")
+    search_fields = ("member_number", "deleted_by_email", "reason")
+    readonly_fields = (
+        "deleted_by",
+        "deleted_by_email",
+        "deleted_at",
+        "ip_address",
+        "reason",
+        "member_number",
+        "option_used",
+        "records_kept_counts",
+        "total_records_kept",
+        "linked_user_action",
+        "statement_exported_pdf",
+        "statement_exported_xlsx",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

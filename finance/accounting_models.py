@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contributions.models import PaymentMethod
+from core.constants import RecordSource
 from core.validators import validate_safe_document_upload
 from members.models import Member
 
@@ -63,6 +64,7 @@ class GLAccountCode:
     WELFARE_FUND = "3030"
     DISTRIBUTIONS_PAID = "3040"
     RETAINED_EARNINGS = "3090"
+    OPENING_BALANCE_EQUITY = "3095"
 
     # Income (4000s)
     LOAN_INTEREST_INCOME = "4010"
@@ -139,6 +141,21 @@ class JournalEntry(models.Model):
         null=True,
         blank=True,
         related_name="posted_journal_entries",
+    )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    is_reversal = models.BooleanField(default=False, db_index=True)
+    reverses_journal = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reversals",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

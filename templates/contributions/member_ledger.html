@@ -219,7 +219,10 @@
                             {{ entry.get_entry_type_display }}
                         </span>
                     </td>
-                    <td>{{ entry.description }}</td>
+                    <td>
+                        {{ entry.description }}
+                        {% if entry.data_source == 'IMPORTED' %}<span class="badge text-bg-info bg-opacity-25 text-dark ms-1">Imported</span>{% elif entry.data_source == 'BACKDATED' %}<span class="badge text-bg-warning bg-opacity-25 text-dark ms-1">Backdated</span>{% endif %}
+                    </td>
                     <td>
                         {% if entry.receipt %}
                         <a href="{% url 'contributions:receipt_detail' entry.receipt.pk %}" class="text-decoration-none fw-medium">

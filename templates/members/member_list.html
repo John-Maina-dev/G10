@@ -18,6 +18,11 @@
             <i class="bi bi-archive me-1"></i>Archived ({{ archived_members_count }})
         </a>
         {% endif %}
+        {% if can_view_audit_log %}
+        <a href="{% url 'members:deletion_history' %}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-trash3 me-1"></i>Deletion History
+        </a>
+        {% endif %}
         <a href="{% url 'reports:group_summary' %}?export=xlsx" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export
         </a>
@@ -144,9 +149,9 @@
                 <div class="modal-body small">
                     <div class="alert alert-warning py-2">
                         Selected <strong id="bulkDelMemberCountLabel">0 member(s)</strong>. Members with
-                        <strong>no financial or protected statutory history</strong> will be permanently deleted.
-                        Members with contributions, loans, welfare, fines, investments, or governance records are
-                        protected and will never be hard-deleted.
+                        <strong>no financial or group records</strong> and no blockers (open loans/refunds, pending votes, held offices, or your own account)
+                        will be permanently deleted with their Next of Kin and linked login.
+                        Members with records are never cascade-deleted — archive them here or open a member's profile to <strong>Purge Personal Data</strong> after exporting their statement.
                     </div>
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" name="archive_if_history" value="1" id="id_member_archive_if_history">

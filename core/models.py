@@ -133,6 +133,15 @@ class ConstitutionSetting(models.Model):
     # Version & amendment metadata
     version = models.PositiveIntegerField(default=1)
     effective_date = models.DateField(default=timezone.localdate)
+
+    @property
+    def effective_from(self) -> date:
+        """Canonical alias for `effective_date` used by historical/legacy rule resolution."""
+        return self.effective_date
+
+    @effective_from.setter
+    def effective_from(self, value: date) -> None:
+        self.effective_date = value
     last_amended_at = models.DateTimeField(null=True, blank=True)
     last_amended_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -718,6 +727,15 @@ class AuditDeletionRecord(models.Model):
     date_from = models.DateField(null=True, blank=True)
     date_to = models.DateField(null=True, blank=True)
     module_filter = models.CharField(max_length=40, blank=True, default="")
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_deletion_targets",
+        help_text="User concerned when deleting Account Approval & Status logs for a specific user.",
+    )
+    target_user_email = models.CharField(max_length=254, blank=True, default="")
     search_filter = models.CharField(max_length=160, blank=True, default="")
     deleted_sequence_summary = models.CharField(max_length=255, blank=True, default="")
     exported_before_delete = models.BooleanField(default=False)

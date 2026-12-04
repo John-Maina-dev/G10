@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Import Wizard | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Data Migration Import Wizard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Step-by-Step Excel / CSV Import Wizard</h2>
+        <p class="text-muted small mb-0">
+            1. Choose data type &rarr; 2. Download template &rarr; 3. Upload file &rarr; 4. Dry-Run preview &rarr; 5. Fix any errors &rarr; 6. Confirm atomic import.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Migration Hub</a>
+        <a href="{% url 'data_migration:guide' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-journal-bookmark me-1"></i>Import Order Guide</a>
+    </div>
+</div>
+
+<!-- Step Progress Bar -->
+<div class="card g10-card mb-4">
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap justify-content-between gap-2 small fw-semibold">
+            <span class="text-primary"><span class="badge rounded-pill text-bg-primary me-1">1</span>Choose Type &amp; Template</span>
+            <span class="{% if validation %}text-success{% else %}text-primary{% endif %}"><span class="badge rounded-pill {% if validation %}text-bg-success{% else %}text-bg-primary{% endif %} me-1">2</span>Upload &amp; Validate</span>
+            <span class="{% if validation and validation.is_valid %}text-success{% elif validation %}text-danger{% else %}text-muted{% endif %}"><span class="badge rounded-pill {% if validation and validation.is_valid %}text-bg-success{% elif validation %}text-bg-danger{% else %}text-bg-secondary{% endif %} me-1">3</span>Review / Fix Errors</span>
+            <span class="text-muted"><span class="badge rounded-pill text-bg-secondary me-1">4</span>Atomic Commit</span>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="card g10-card">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-cloud-upload me-2 text-primary"></i>Upload Excel (.xlsx) or CSV (.csv)</h3>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data" id="migrationWizardForm">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="{{ form.data_type.id_for_label }}" class="form-label small fw-semibold">1. Select Data Type</label>
+                        {{ form.data_type }}
+                        <div class="mt-2">
+                            <a href="{% url 'data_migration:download_template' selected_spec.data_type %}"
+                               id="btnDownloadSelectedTemplate"
+                               class="btn btn-outline-success btn-sm w-100">
+                                <i class="bi bi-file-earmark-excel me-1"></i>2. Download Template for Selected Type (.xlsx)
+                            </a>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="{{ form.upload_file.id_for_label }}" class="form-label small fw-semibold">3. Choose Filled Excel / CSV File</label>
+                        {{ form.upload_file }}
+                        <div class="form-text">All-or-nothing atomic transaction; processed in memory-safe chunks for cPanel hosting.</div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-5">
+                            <label for="{{ form.chunk_size.id_for_label }}" class="form-label small fw-semibold">Chunk Size</label>
+                            {{ form.chunk_size }}
+                        </div>
+                        <div class="col-7">
+                            <label for="{{ form.notes.id_for_label }}" class="form-label small fw-semibold">Batch Note</label>
+                            {{ form.notes }}
+                        </div>
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button type="submit" name="submit_mode" value="dry_run" class="btn btn-outline-primary btn-sm fw-semibold">
+                            <i class="bi bi-search me-1"></i>4. Validate Only (Dry Run Preview)
+                        </button>
+                        <button type="submit" name="submit_mode" value="commit" class="btn btn-g10 btn-sm fw-semibold"
+                                data-g10-confirm="Import all validated rows atomically into the database and double-entry ledger?">
+                            <i class="bi bi-check2-circle me-1"></i>5. Confirm &amp; Import Atomically
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        {% if validation %}
+            {% if not validation.is_valid %}
+            <div class="card g10-card border-danger">
+                <div class="card-header py-3 bg-danger bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h3 class="h6 fw-bold mb-0 text-danger">
+                        <i class="bi bi-exclamation-octagon-fill me-2"></i>Validation Failed ({{ validation.errors|length }} error(s) in {{ validation.rows_rejected }} row(s))
+                    </h3>
+                    {% if batch %}
+                    <a href="{% url 'data_migration:batch_error_report' batch.pk %}" class="btn btn-danger btn-sm">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Download Error Report (.xlsx)
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 440px;">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Row</th>
+                                    <th>Column</th>
+                                    <th>Value</th>
+                                    <th>Error Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for err in validation.errors|slice:":100" %}
+                                <tr>
+                                    <td class="fw-bold">{{ err.row }}</td>
+                                    <td><code>{{ err.column }}</code></td>
+                                    <td class="text-muted">{{ err.value|default:"(blank)" }}</td>
+                                    <td class="text-danger">{{ err.reason }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="card g10-card border-success">
+                <div class="card-header py-3 bg-success bg-opacity-10 d-flex justify-content-between align-items-center">
+                    <h3 class="h6 fw-bold mb-0 text-success">
+                        <i class="bi bi-check-circle-fill me-2"></i>Dry-Run Validation Passed! ({{ validation.rows_valid }} valid row(s))
+                    </h3>
+                    <span class="badge text-bg-success">0 Errors</span>
+                </div>
+                <div class="card-body small">
+                    <div class="alert alert-info py-2 mb-3">
+                        <strong>Nothing has been saved yet.</strong> Review the preview below, re-select your file, and click
+                        <strong>Confirm &amp; Import Atomically</strong> to save these records and post double-entry journals.
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <div class="border rounded p-2 text-center">
+                                <div class="text-muted">Total Rows</div>
+                                <div class="h5 fw-bold mb-0">{{ validation.total_rows }}</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded p-2 text-center">
+                                <div class="text-muted">Valid Rows</div>
+                                <div class="h5 fw-bold text-success mb-0">{{ validation.rows_valid }}</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded p-2 text-center">
+                                <div class="text-muted">Monetary Preview</div>
+                                <div class="h6 fw-bold g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ validation.preview_summary.total_monetary }}</div>
+                            </div>
+                        </div>
+                    </div>
+                    <h4 class="h6 fw-bold">First {{ validation.preview_summary.sample_rows|length }} Row(s) Preview</h4>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0" style="font-size: 0.78rem;">
+                            <tbody>
+                                {% for srow in validation.preview_summary.sample_rows %}
+                                <tr>
+                                    <td class="fw-semibold text-nowrap">Row {{ srow.row }}</td>
+                                    <td>
+                                        {% for k, v in srow.items %}
+                                        {% if k != 'row' %}<span class="me-2"><strong>{{ k }}:</strong> {{ v }}</span>{% endif %}
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        {% else %}
+        <div class="card g10-card">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-info-circle me-2 text-primary"></i>Validation &amp; Integrity Rules</h3>
+            </div>
+            <div class="card-body small">
+                <ul class="mb-0">
+                    <li class="mb-1"><strong>Atomic per batch:</strong> If even one row has an error, zero rows are saved.</li>
+                    <li class="mb-1"><strong>Strict data validation:</strong> Required fields, existing member numbers, valid non-future dates, positive Decimals, unique IDs/emails/phones, and Kenyan phone normalization (`2547XXXXXXXX`).</li>
+                    <li class="mb-1"><strong>Duplicate protection:</strong> Rejects duplicate member+month+amount contributions, duplicate receipt numbers, and duplicate loan numbers.</li>
+                    <li class="mb-1"><strong>Legacy rules honored:</strong> Historic months use `ConstitutionSetting.effective_from` rates; loans carry original `Legacy terms` without recalculation.</li>
+                    <li class="mb-0"><strong>Full Rollback:</strong> Every imported batch can be cleanly rolled back with one click before migration is finalized.</li>
+                </ul>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const sel = document.getElementById("id_data_type");
+    const dlBtn = document.getElementById("btnDownloadSelectedTemplate");
+    if (sel && dlBtn) {
+        const baseHref = "{% url 'data_migration:download_template' '__TYPE__' %}";
+        function syncHref() {
+            dlBtn.href = baseHref.replace("__TYPE__", sel.value);
+        }
+        sel.addEventListener("change", syncHref);
+        syncHref();
+    }
+})();
+</script>
+{% endblock %}
+

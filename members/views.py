@@ -40,12 +40,22 @@ from finance.services import get_member_fines_summary
 from investments.services import get_member_investments_summary
 from loans.services import get_member_loan_summary
 from members.forms import MemberForm, NextOfKinForm
-from members.models import Member, MemberStatus, MembershipType, NextOfKin
+from members.models import (
+    Member,
+    MemberDeletionOption,
+    MemberDeletionRecord,
+    MemberStatus,
+    MembershipType,
+    NextOfKin,
+)
 from members.services import (
     archive_member_record,
     bulk_delete_members,
     delete_member_record,
+    get_member_deletion_blockers,
+    get_statement_export_status,
     inspect_member_history,
+    purge_member_personal_data,
     restore_archived_member,
 )
 from welfare.services import get_member_welfare_summary
@@ -99,6 +109,8 @@ class MemberListView(RolePermissionRequiredMixin, ListView):
                 "date_joined",
                 "membership_type",
                 "status",
+                "data_source",
+                "is_personal_data_purged",
                 "user_id",
                 "user__id",
                 "user__email",
@@ -200,9 +212,15 @@ class MemberDetailView(RolePermissionRequiredMixin, DetailView):
         context["can_delete_members"] = can_del
         if can_del:
             context["member_history"] = inspect_member_history(member)
+            context["member_blockers"] = get_member_deletion_blockers(member, user)
+            context["statement_export"] = get_statement_export_status(member)
+            context["is_own_member_record"] = bool(member.user_id and member.user_id == user.pk)
         context["can_view_statement"] = can_view_member_statement(user, member)
         context["can_view_id_number"] = can_view_id
-        context["displayed_id_number"] = member.id_number if can_view_id else member.masked_id_number
+        if can_view_id:
+            context["displayed_id_number"] = member.id_number or "—"
+        else:
+            context["displayed_id_number"] = member.masked_id_number
         context["can_view_next_of_kin"] = can_view_nok
         context["can_manage_next_of_kin"] = can_manage_nok
 
@@ -262,6 +280,24 @@ class MemberUpdateView(RolePermissionRequiredMixin, UpdateView):
     template_name = "members/member_form.html"
     required_permission = PermissionCode.MANAGE_MEMBERS
 
+    def _purged_guard(self, request):
+        member = self.get_object()
+        if member.is_personal_data_purged:
+            messages.error(
+                request,
+                f"{member.full_name}: personal data was purged, so this profile can no longer be edited.",
+            )
+            return redirect("members:detail", pk=member.pk)
+        return None
+
+    def get(self, request, *args, **kwargs):
+        blocked = self._purged_guard(request)
+        return blocked if blocked is not None else super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        blocked = self._purged_guard(request)
+        return blocked if blocked is not None else super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
         form.instance.updated_by = self.request.user
         response = super().form_valid(form)
@@ -304,7 +340,12 @@ class MemberDeleteView(SuperAdminMemberDeleteMixin, View):
         member = get_object_or_404(Member.objects.select_related("user"), pk=pk)
         password = request.POST.get("admin_password") or ""
         reason = request.POST.get("reason") or ""
-        also_delete_user = request.POST.get("also_delete_user") in {"1", "true", "on", "yes"}
+        if "also_delete_user" in request.POST:
+            also_delete_user = request.POST.get("also_delete_user") in {"1", "true", "on", "yes"}
+        elif request.POST.get("also_delete_user_submitted") == "1":
+            also_delete_user = False
+        else:
+            also_delete_user = True
         try:
             snap = delete_member_record(
                 member=member,
@@ -355,6 +396,73 @@ class MemberArchiveView(SuperAdminMemberDeleteMixin, View):
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
         return redirect("members:detail", pk=member.pk)
+
+
+class MemberPurgeView(SuperAdminMemberDeleteMixin, View):
+    """
+    Super Admin POST endpoint (Rule B-b): purge a member's personal data while every ledger line,
+    receipt, loan and contribution is kept. Requires fresh PDF + Excel statement exports, the typed
+    member number, password re-entry and a reason.
+    """
+
+    def post(self, request, pk):
+        member = get_object_or_404(Member.objects.select_related("user"), pk=pk)
+        try:
+            res = purge_member_personal_data(
+                member=member,
+                actor=request.user,
+                password=request.POST.get("admin_password") or "",
+                reason=request.POST.get("reason") or "",
+                confirm_member_number=request.POST.get("confirm_member_number") or "",
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Purged personal data of member {res['member_number']} — now shown as "
+                f"'Deleted member {res['member_number']}'. {res['total_records_kept']} financial/group "
+                f"record(s) were kept so group totals still add up "
+                f"(Permanent Member Deletion Record #{res['deletion_record_id']}).",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("members:detail", pk=member.pk)
+
+
+class MemberDeletionHistoryView(RolePermissionRequiredMixin, ListView):
+    """
+    Read-only, permanent ledger of every member deletion, archive and personal-data purge.
+    Visible to System Admin and Audit-Log viewers; there is deliberately NO delete endpoint.
+    """
+
+    model = MemberDeletionRecord
+    template_name = "members/deletion_history.html"
+    context_object_name = "records"
+    paginate_by = 50
+    required_permission = PermissionCode.VIEW_AUDIT_LOG
+
+    def get_queryset(self):
+        qs = MemberDeletionRecord.objects.select_related("deleted_by").all()
+        option = (self.request.GET.get("option") or "").strip().upper()
+        if option in MemberDeletionOption.values:
+            qs = qs.filter(option_used=option)
+        q = (self.request.GET.get("q") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(member_number__icontains=q)
+                | Q(deleted_by_email__icontains=q)
+                | Q(reason__icontains=q)
+            )
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["page_title"] = "Member Deletion History"
+        context["active_nav"] = "members"
+        context["option_choices"] = MemberDeletionOption.choices
+        context["current_option"] = (self.request.GET.get("option") or "").strip().upper()
+        context["current_query"] = (self.request.GET.get("q") or "").strip()
+        context["total_records"] = MemberDeletionRecord.objects.count()
+        return context
 
 
 class MemberRestoreView(SuperAdminMemberDeleteMixin, View):
@@ -444,6 +552,8 @@ class NextOfKinConfidentialMixin(LoginRequiredMixin):
         if not request.user.is_authenticated:
             return self.handle_no_permission()
         self.member = get_object_or_404(Member, pk=self.kwargs["member_pk"])
+        if self.member.is_personal_data_purged:
+            raise PermissionDenied("This member's personal data was purged; Next of Kin can no longer be recorded.")
         if not can_manage_next_of_kin(request.user, self.member):
             raise PermissionDenied(
                 "Confidential: Next of Kin records may only be accessed by the Secretary or the member."

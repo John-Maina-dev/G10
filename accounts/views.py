@@ -1,5 +1,7 @@
 """Views for authentication, self-registration, System Admin approvals, user lifecycle & password resets."""
 
+import csv
+from datetime import datetime
 import hashlib
 
 from django.conf import settings
@@ -14,10 +16,13 @@ from django.contrib.auth.views import (
     PasswordResetView,
 )
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views import View
 from django.views.generic import CreateView, DetailView, FormView, ListView, TemplateView, UpdateView
 
@@ -384,14 +389,28 @@ class UserDetailView(RolePermissionRequiredMixin, DetailView):
         context["approve_form"] = ApproveAssignRoleForm(target_user=target)
         context["reject_form"] = RejectAccountForm()
         context["reset_password_form"] = AdminResetPasswordForm()
-        context["approval_history"] = list(target.approval_history.all())
+        trail_qs, trail_filters = _filter_approval_log_queryset(
+            {
+                "date_from": self.request.GET.get("date_from", ""),
+                "date_to": self.request.GET.get("date_to", ""),
+                "action": self.request.GET.get("action", ""),
+            },
+            fixed_user=target,
+        )
+        context["approval_history"] = list(trail_qs)
+        context["trail_date_from"] = trail_filters["date_from_str"]
+        context["trail_date_to"] = trail_filters["date_to_str"]
+        context["trail_total_count"] = AccountApprovalLog.objects.filter(user=target).count()
         context["financial_history"] = inspect_user_financial_history(target)
         sys_cfg = get_system_settings()
         allow_audit_del = bool(getattr(sys_cfg, "allow_audit_log_deletion", True))
+        allow_approval_del = bool(getattr(sys_cfg, "allow_approval_log_deletion", True))
         context["allow_audit_log_deletion"] = allow_audit_del
+        context["allow_approval_log_deletion"] = allow_approval_del
         context["can_delete_approval_trail"] = bool(
             (self.request.user.is_superuser or self.request.user.role == UserRole.SYSTEM_ADMIN)
             and allow_audit_del
+            and allow_approval_del
         )
         reset_links = list(target.admin_reset_links.select_related("created_by")[:20])
         context["reset_links"] = reset_links
@@ -597,8 +616,265 @@ class UserListView(RolePermissionRequiredMixin, ListView):
         return context
 
 
+def _filter_approval_log_queryset(params, *, fixed_user: User | None = None):
+    """Filter AccountApprovalLog by user, date range, action, and search query."""
+    qs = AccountApprovalLog.objects.select_related("user", "performed_by").all()
+    target_user_obj = fixed_user
+    user_id_str = (params.get("user") or "").strip() if fixed_user is None else str(fixed_user.pk)
+    if fixed_user is not None:
+        qs = qs.filter(user=fixed_user)
+    elif user_id_str.isdigit():
+        target_user_obj = User.objects.filter(pk=int(user_id_str)).first()
+        if target_user_obj is not None:
+            qs = qs.filter(user=target_user_obj)
+
+    action = (params.get("action") or "").strip().upper()
+    q = (params.get("q") or "").strip()
+    date_from_str = (params.get("date_from") or "").strip()
+    date_to_str = (params.get("date_to") or "").strip()
+    date_from = parse_date(date_from_str) if date_from_str else None
+    date_to = parse_date(date_to_str) if date_to_str else None
+
+    if action in AccountApprovalAction.values:
+        qs = qs.filter(action=action)
+    if date_from:
+        start_dt = timezone.make_aware(datetime.combine(date_from, datetime.min.time()))
+        qs = qs.filter(created_at__gte=start_dt)
+    if date_to:
+        end_dt = timezone.make_aware(datetime.combine(date_to, datetime.max.time()))
+        qs = qs.filter(created_at__lte=end_dt)
+    if q:
+        qs = qs.filter(
+            Q(user__email__icontains=q)
+            | Q(user__first_name__icontains=q)
+            | Q(user__last_name__icontains=q)
+            | Q(performed_by__email__icontains=q)
+            | Q(reason__icontains=q)
+            | Q(action__icontains=q)
+        )
+    return qs, {
+        "target_user": target_user_obj,
+        "user_id_str": user_id_str,
+        "action": action,
+        "q": q,
+        "date_from": date_from,
+        "date_to": date_to,
+        "date_from_str": date_from_str,
+        "date_to_str": date_to_str,
+    }
+
+
+class AccountApprovalLogListView(RolePermissionRequiredMixin, ListView):
+    """
+    Global Account Approval & Status Audit Trail screen with:
+    - System Admin: view, filter (by user, date range, action, search), export CSV/Excel,
+      and delete single, bulk-selected, date-range, or per-user entries.
+    - Auditor (and VIEW_AUDIT_LOG officers): strictly read-only view + CSV/Excel export;
+      cannot delete entries (HTTP 403 on all delete endpoints).
+    - Permanent non-deletable Deletion History tab displaying AuditDeletionRecord entries.
+    """
+
+    model = AccountApprovalLog
+    template_name = "accounts/approval_log_list.html"
+    context_object_name = "logs"
+    paginate_by = 40
+    required_permission = PermissionCode.VIEW_AUDIT_LOG
+
+    def get_queryset(self):
+        qs, self._filters = _filter_approval_log_queryset(self.request.GET)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        from core.models import AuditDeletionRecord
+
+        context = super().get_context_data(**kwargs)
+        filters = getattr(self, "_filters", {})
+        sys_cfg = get_system_settings()
+        active_tab = (self.request.GET.get("tab") or "entries").strip().lower()
+        if active_tab not in {"entries", "deletions"}:
+            active_tab = "entries"
+
+        is_admin = bool(self.request.user.is_superuser or self.request.user.role == UserRole.SYSTEM_ADMIN)
+        allow_audit_del = bool(getattr(sys_cfg, "allow_audit_log_deletion", True))
+        allow_approval_del = bool(getattr(sys_cfg, "allow_approval_log_deletion", True))
+
+        deletion_qs = AuditDeletionRecord.objects.select_related("deleted_by", "target_user").filter(
+            module_filter="ACCOUNT_APPROVAL_LOG"
+        )
+
+        context["page_title"] = "Account Approval & Status Log"
+        context["active_nav"] = "approval_logs"
+        context["active_tab"] = active_tab
+        context["action_choices"] = AccountApprovalAction.choices
+        context["users_for_filter"] = User.objects.order_by("first_name", "last_name", "email").only(
+            "id", "first_name", "last_name", "email", "role"
+        )
+        context["current_user_id"] = filters.get("user_id_str", "")
+        context["selected_filter_user"] = filters.get("target_user")
+        context["current_action"] = filters.get("action", "")
+        context["current_query"] = filters.get("q", "")
+        context["current_date_from"] = filters.get("date_from_str", "")
+        context["current_date_to"] = filters.get("date_to_str", "")
+        context["filtered_count"] = (
+            context["paginator"].count if context.get("paginator") else self.get_queryset().count()
+        )
+        context["has_active_filter"] = bool(
+            filters.get("target_user")
+            or filters.get("action")
+            or filters.get("q")
+            or filters.get("date_from")
+            or filters.get("date_to")
+        )
+        context["is_system_admin"] = is_admin
+        context["allow_audit_log_deletion"] = allow_audit_del
+        context["allow_approval_log_deletion"] = allow_approval_del
+        context["can_delete_approval_trail"] = bool(is_admin and allow_audit_del and allow_approval_del)
+        context["deletion_records"] = deletion_qs[:100]
+        context["deletion_records_count"] = deletion_qs.count()
+        return context
+
+
+class AccountApprovalLogExportView(RolePermissionRequiredMixin, View):
+    """Export Account Approval & Status Audit Trail entries to CSV or Excel (.xlsx)."""
+
+    required_permission = PermissionCode.VIEW_AUDIT_LOG
+
+    def get(self, request, *args, **kwargs):
+        fmt = (request.GET.get("format") or "csv").strip().lower()
+        qs, filters = _filter_approval_log_queryset(request.GET)
+        raw_ids = request.GET.getlist("log_ids")
+        selected_ids = [int(x) for x in raw_ids if str(x).isdigit()]
+        if selected_ids:
+            qs = qs.filter(pk__in=selected_ids)
+
+        rows = list(qs.order_by("-created_at", "-id")[:10000])
+        ts_label = timezone.localtime(timezone.now()).strftime("%Y%m%d_%H%M%S")
+        headers = [
+            "Log ID",
+            "When",
+            "User Concerned",
+            "User Email",
+            "Action",
+            "From Status",
+            "To Status",
+            "Performed By",
+            "IP Address",
+            "Assigned Role",
+            "Linked Member",
+            "Reason",
+        ]
+
+        if fmt == "xlsx":
+            from reports.exporters import render_report_excel
+
+            data_rows = [
+                [
+                    log.pk,
+                    timezone.localtime(log.created_at),
+                    log.user.display_name if log.user else "",
+                    log.user.email if log.user else "",
+                    log.get_action_display(),
+                    log.from_status,
+                    log.to_status,
+                    log.performed_by.display_name if log.performed_by else "Self / System",
+                    log.ip_address or "",
+                    log.assigned_role,
+                    log.linked_member_ref,
+                    log.reason,
+                ]
+                for log in rows
+            ]
+            xlsx_bytes = render_report_excel(
+                title="Account Approval & Status Audit Trail Export",
+                subtitle=f"{len(rows)} entries exported on {ts_label}",
+                sheets=[{"name": "Approval Status Log", "headers": headers, "rows": data_rows}],
+            )
+            resp = HttpResponse(
+                xlsx_bytes,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            resp["Content-Disposition"] = f'attachment; filename="g10_approval_logs_{ts_label}.xlsx"'
+            return resp
+
+        resp = HttpResponse(content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="g10_approval_logs_{ts_label}.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(headers)
+        for log in rows:
+            writer.writerow(
+                [
+                    log.pk,
+                    timezone.localtime(log.created_at).strftime("%Y-%m-%d %H:%M:%S"),
+                    log.user.display_name if log.user else "",
+                    log.user.email if log.user else "",
+                    log.get_action_display(),
+                    log.from_status,
+                    log.to_status,
+                    log.performed_by.display_name if log.performed_by else "Self / System",
+                    log.ip_address or "",
+                    log.assigned_role,
+                    log.linked_member_ref,
+                    log.reason,
+                ]
+            )
+        return resp
+
+
+class AccountApprovalLogDeleteView(RolePermissionRequiredMixin, View):
+    """
+    System Admin-only POST endpoint for deleting single, selected (bulk), date-range,
+    or per-user entries from the global Account Approval Log screen.
+    Strictly returns HTTP 403 for Auditor and all non-System-Admin roles.
+    """
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, *args, **kwargs):
+        scope = (request.POST.get("scope") or "bulk").strip().lower()
+        raw_log_id = (request.POST.get("log_id") or "").strip()
+        log_id = int(raw_log_id) if raw_log_id.isdigit() else None
+        raw_log_ids = request.POST.getlist("log_ids")
+        log_ids = [int(i) for i in raw_log_ids if str(i).isdigit()]
+        raw_user_id = (request.POST.get("user") or "").strip()
+        target_user = User.objects.filter(pk=int(raw_user_id)).first() if raw_user_id.isdigit() else None
+        date_from = parse_date((request.POST.get("date_from") or "").strip())
+        date_to = parse_date((request.POST.get("date_to") or "").strip())
+        action_filter = (request.POST.get("action") or "").strip().upper()
+        search_query = (request.POST.get("q") or "").strip()
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        exported = request.POST.get("exported_before_delete") in {"1", "true", "on", "yes"}
+
+        try:
+            result = delete_account_approval_logs(
+                target_user=target_user,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                scope=scope,
+                log_id=log_id,
+                log_ids=log_ids,
+                date_from=date_from,
+                date_to=date_to,
+                action_filter=action_filter,
+                search_query=search_query,
+                exported_before_delete=exported,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Deleted {result['deleted_count']} Account Approval & Status log entry/entries "
+                f"(Permanent Deletion Record #{result['deletion_record_id']} logged in Deletion History).",
+            )
+        except PermissionDenied as exc:
+            return HttpResponse(str(exc), status=403)
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:approval_log_list")
+
+
 class UserApprovalLogDeleteView(RolePermissionRequiredMixin, View):
-    """System Admin / Super Admin POST endpoint to delete Account Approval & Status Audit Trail entries."""
+    """System Admin / Super Admin POST endpoint to delete Account Approval & Status Audit Trail entries on User Detail."""
 
     required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
 
@@ -609,8 +885,11 @@ class UserApprovalLogDeleteView(RolePermissionRequiredMixin, View):
         log_id = int(raw_log_id) if raw_log_id.isdigit() else None
         raw_log_ids = request.POST.getlist("log_ids")
         log_ids = [int(i) for i in raw_log_ids if str(i).isdigit()]
+        date_from = parse_date((request.POST.get("date_from") or "").strip())
+        date_to = parse_date((request.POST.get("date_to") or "").strip())
         password = request.POST.get("admin_password") or ""
         reason = request.POST.get("reason") or ""
+        exported = request.POST.get("exported_before_delete") in {"1", "true", "on", "yes"}
 
         try:
             result = delete_account_approval_logs(
@@ -621,6 +900,9 @@ class UserApprovalLogDeleteView(RolePermissionRequiredMixin, View):
                 scope=scope,
                 log_id=log_id,
                 log_ids=log_ids,
+                date_from=date_from,
+                date_to=date_to,
+                exported_before_delete=exported,
                 ip_address=_get_client_ip(request),
             )
             messages.success(
@@ -628,6 +910,8 @@ class UserApprovalLogDeleteView(RolePermissionRequiredMixin, View):
                 f"Deleted {result['deleted_count']} entry/entries from {target.display_name}'s "
                 f"Account Approval & Status Audit Trail (Deletion Record #{result['deletion_record_id']}).",
             )
+        except PermissionDenied as exc:
+            return HttpResponse(str(exc), status=403)
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
         return redirect("accounts:user_detail", pk=target.pk)

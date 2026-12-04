@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}{{ batch.batch_code }} | Import Batch{% endblock %}
+{% block page_heading %}Import Batch Details{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="h4 fw-bold mb-0">{{ batch.batch_code }}</h2>
+            <span class="badge text-bg-{{ batch.status_badge_class }}">{{ batch.get_status_display }}</span>
+            <span class="badge g10-badge-navy">{{ batch.get_data_type_display }}</span>
+        </div>
+        <div class="small text-muted mt-1">
+            File: <strong>{{ batch.source_filename|default:"Inline Grid" }}</strong> &bull;
+            Uploaded by {{ batch.uploaded_by.display_name|default:"System" }} on {{ batch.uploaded_at|date:"d M Y, H:i" }}
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>All Batches</a>
+        {% if batch.validation_errors_json %}
+        <a href="{% url 'data_migration:batch_error_report' batch.pk %}" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-file-earmark-excel me-1"></i>Download Error Report
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card h-100">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0">Batch Summary &amp; Created Database Records</h3>
+            </div>
+            <div class="card-body small">
+                <dl class="row mb-3 gy-1">
+                    <dt class="col-5 text-muted">Total Rows Processed</dt>
+                    <dd class="col-7 mb-0 fw-semibold">{{ batch.total_rows }}</dd>
+                    <dt class="col-5 text-muted">Rows Created</dt>
+                    <dd class="col-7 mb-0 fw-semibold text-success">{{ batch.rows_created }}</dd>
+                    <dt class="col-5 text-muted">Rows Rejected</dt>
+                    <dd class="col-7 mb-0 fw-semibold {% if batch.rows_rejected %}text-danger{% endif %}">{{ batch.rows_rejected }}</dd>
+                    <dt class="col-5 text-muted">Batch Notes</dt>
+                    <dd class="col-7 mb-0">{{ batch.notes|default:"—" }}</dd>
+                    {% if batch.rolled_back_at %}
+                    <dt class="col-5 text-muted">Rolled Back By</dt>
+                    <dd class="col-7 mb-0 text-danger">{{ batch.rolled_back_by.display_name|default:"Admin" }} on {{ batch.rolled_back_at|date:"d M Y, H:i" }} — <em>{{ batch.rollback_reason }}</em></dd>
+                    {% endif %}
+                </dl>
+
+                {% if manifest_summary %}
+                <h4 class="h6 fw-bold">Created Objects Manifest ({{ batch.total_created_objects }} total objects)</h4>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Model</th><th class="text-end">Objects Created</th></tr></thead>
+                        <tbody>
+                            {% for item in manifest_summary %}
+                            <tr><td><code>{{ item.model }}</code></td><td class="text-end fw-semibold">{{ item.count }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card g10-card border-danger border-opacity-50 h-100">
+            <div class="card-header py-3 bg-danger bg-opacity-10">
+                <h3 class="h6 fw-bold mb-0 text-danger"><i class="bi bi-arrow-counterclockwise me-2"></i>Full Batch Rollback</h3>
+            </div>
+            <div class="card-body small">
+                {% if can_manage and batch.can_rollback %}
+                <p class="text-muted">
+                    Rolling back removes <strong>every single database record and GL journal entry</strong> created by batch
+                    <code>{{ batch.batch_code }}</code> atomically and logs the rollback in the Audit Log.
+                </p>
+                <form method="post" action="{% url 'data_migration:batch_rollback' batch.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="id_rollback_reason" class="form-label fw-semibold">Reason for Rollback (required)</label>
+                        <input type="text" id="id_rollback_reason" name="reason" class="form-control form-control-sm" required minlength="5"
+                               placeholder="e.g., Uploaded wrong year sheet; re-importing corrected file">
+                    </div>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold"
+                            data-g10-confirm="Roll back batch {{ batch.batch_code }} and permanently delete all {{ batch.total_created_objects }} object(s) created by it?">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Rollback Entire Batch
+                    </button>
+                </form>
+                {% elif batch.status == 'ROLLED_BACK' %}
+                <div class="alert alert-secondary py-2 mb-0">This batch has already been rolled back.</div>
+                {% elif not can_manage %}
+                <div class="alert alert-light border py-2 mb-0">Read-only view (Auditor / Reviewer). Only System Admin or Treasurer may roll back a batch.</div>
+                {% else %}
+                <div class="alert alert-warning py-2 mb-0">
+                    Rollback is unavailable (either this batch was a dry-run/failed batch, or Data Migration has already been finalized and locked).
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if batch.validation_errors_json %}
+<div class="card g10-card border-danger">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0 text-danger">Validation Errors Recorded ({{ batch.validation_errors_json|length }})</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead><tr><th>Row</th><th>Column</th><th>Value</th><th>Reason</th></tr></thead>
+            <tbody>
+                {% for err in batch.validation_errors_json %}
+                <tr>
+                    <td class="fw-semibold">{{ err.row }}</td>
+                    <td><code>{{ err.column }}</code></td>
+                    <td class="text-muted">{{ err.value|default:"(blank)" }}</td>
+                    <td class="text-danger">{{ err.reason }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

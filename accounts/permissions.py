@@ -350,6 +350,39 @@ def can_prepare_dividends(user) -> bool:
     return can_record_money(user) or can_enact_governance_votes(user)
 
 
+def can_manage_migration(user) -> bool:
+    """Strictly ONLY System Admin and Treasurer may run data imports, rollbacks, and bulk migration entries."""
+    from accounts.models import AccountStatus
+
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+        and getattr(user, "account_status", None) == AccountStatus.ACTIVE
+        and (
+            user.is_superuser
+            or getattr(user, "role", None) in {UserRole.SYSTEM_ADMIN, UserRole.TREASURER}
+        )
+    )
+
+
+def can_view_migration(user) -> bool:
+    """System Admin, Treasurer, Chairperson (for co-approval), and Auditor may view migration batches & reconciliation."""
+    from accounts.models import AccountStatus
+
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+        and getattr(user, "account_status", None) == AccountStatus.ACTIVE
+        and (
+            user.is_superuser
+            or getattr(user, "role", None)
+            in {UserRole.SYSTEM_ADMIN, UserRole.TREASURER, UserRole.AUDITOR, UserRole.CHAIRPERSON}
+        )
+    )
+
+
 # =============================================================================
 # View Mixins & Decorators
 # =============================================================================

@@ -36,6 +36,7 @@
                 <div class="text-end">
                     <div class="small text-uppercase" style="color: #DBEAFE;">Official Receipt</div>
                     <div class="fw-bold fs-5">{{ receipt.receipt_number }}</div>
+                    {% if receipt.data_source == 'IMPORTED' %}<span class="badge text-bg-info text-dark">Imported</span>{% elif receipt.data_source == 'BACKDATED' %}<span class="badge text-bg-warning text-dark">Backdated</span>{% endif %}
                 </div>
             </div>
             <div class="card-body">
@@ -43,7 +44,7 @@
                     <div class="col-12 col-md-6">
                         <div class="text-muted">Received From</div>
                         <div class="fw-bold">{{ receipt.member.full_name }} ({{ receipt.member.member_number }})</div>
-                        <div class="text-muted">{{ receipt.member.phone }} &bull; {{ receipt.member.email }}</div>
+                        <div class="text-muted">{{ receipt.member.phone|default:"—" }}{% if receipt.member.email %} &bull; {{ receipt.member.email }}{% endif %}</div>
                     </div>
                     <div class="col-12 col-md-6 text-md-end">
                         <div><span class="text-muted">Date:</span> <strong>{{ receipt.receipt_date|date:"d M Y" }}</strong></div>

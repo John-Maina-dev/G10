@@ -13,6 +13,8 @@
                 <h2 class="h4 fw-bold mb-0">{{ loan.loan_number }}</h2>
                 <span class="badge text-bg-{{ loan.status_badge_class }}">{{ loan.get_status_display }}</span>
                 {% if loan.is_top_up %}<span class="badge text-bg-info bg-opacity-25 text-dark">Top-Up Loan</span>{% endif %}
+                {% if loan.data_source == 'IMPORTED' %}<span class="badge text-bg-info text-dark">Imported</span>{% elif loan.data_source == 'BACKDATED' %}<span class="badge text-bg-warning text-dark">Backdated</span>{% endif %}
+                {% if loan.is_legacy_terms %}<span class="badge text-bg-secondary"><i class="bi bi-archive me-1"></i>Legacy Terms</span>{% endif %}
             </div>
             <div class="small text-muted">
                 <strong>{{ loan.member.full_name }}</strong> ({{ loan.member.member_number }}) &bull;

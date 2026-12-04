@@ -1036,8 +1036,22 @@ def assess_late_loan_penalties(
     Apply the constitutional 5% compounded monthly late installment penalty and
     automatically transition ACTIVE loans exceeding `LOAN_ARREARS_AGM_DEDUCTION_MONTHS`
     (default > 6 months) to `DEFAULTED`.
+
+    Skipped entirely during Data Migration Mode, and never applies automatic penalties
+    to historical installments with `due_date <= migration_go_live_date`.
     """
+    from core.migration_guard import get_migration_go_live_date, is_migration_mode_active
+
+    if is_migration_mode_active():
+        return {
+            "penalties_created": 0,
+            "total_penalty_amount": ZERO,
+            "loans_marked_defaulted": 0,
+            "skipped_migration_mode": True,
+        }
+
     today = as_of_date or timezone.localdate()
+    go_live_date = get_migration_go_live_date()
     rate_pct = _q(get_decimal_setting(ConstitutionKey.LOAN_LATE_PENALTY_MONTHLY_PCT))
     rate_fraction = get_rate_fraction(ConstitutionKey.LOAN_LATE_PENALTY_MONTHLY_PCT)
     default_threshold_months = get_int_setting(
@@ -1054,6 +1068,8 @@ def assess_late_loan_penalties(
         .exclude(status=LoanInstallmentStatus.PAID)
         .order_by("loan_id", "installment_number")
     )
+    if go_live_date is not None:
+        qs = qs.filter(due_date__gt=go_live_date)
     if loan is not None:
         qs = qs.filter(loan=loan)
 
@@ -1144,16 +1160,37 @@ def record_loan_repayment(
     source: str = RepaymentSource.DIRECT_PAYMENT,
     notes: str = "",
     allow_automated_mpesa: bool = False,
+    custom_receipt_number: str = "",
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ) -> LoanRepayment:
     """
     Record a loan repayment using waterfall allocation (**Penalties -> Interest -> Principal**),
     linked directly to `contributions.MemberLedgerEntry`, and moving `ACTIVE`/`DEFAULTED` ->
     `CLEARED` once fully repaid.
     """
+    from core.audit import record_audit_event
+    from core.constants import RecordSource
+    from core.migration_guard import assert_date_not_locked_by_finalized_migration
+    from core.models import AuditCategory
+
     if not allow_automated_mpesa and not can_record_money(recorded_by):
         raise PermissionDenied("Only the Treasurer is permitted to record loan repayments.")
 
     tx_date = payment_date or timezone.localdate()
+    assert_date_not_locked_by_finalized_migration(tx_date)
+
+    cleaned_backdate_reason = (backdate_reason or "").strip()
+    if is_backdated and len(cleaned_backdate_reason) < 5:
+        raise ValidationError(
+            {"backdate_reason": "Provide a clear reason for this backdated entry (at least 5 characters)."}
+        )
+    cleaned_custom_receipt = (custom_receipt_number or "").strip().upper()
+    if cleaned_custom_receipt and LoanRepayment.objects.filter(receipt_number=cleaned_custom_receipt).exists():
+        raise ValidationError(
+            {"original_receipt_number": f"Loan repayment receipt '{cleaned_custom_receipt}' already exists."}
+        )
+    source_tag = RecordSource.BACKDATED if is_backdated else RecordSource.LIVE
     amount = _q(amount)
     if amount <= ZERO:
         raise ValidationError({"amount": "Repayment amount must be greater than zero."})
@@ -1213,7 +1250,7 @@ def record_loan_repayment(
             inst.status = LoanInstallmentStatus.PARTIAL
         inst.save()
 
-    receipt_number = _generate_next_sequence(
+    receipt_number = cleaned_custom_receipt or _generate_next_sequence(
         LoanRepayment, "receipt_number", f"G10-LRCT-{tx_date.year}-"
     )
     ledger_type = (
@@ -1232,6 +1269,8 @@ def record_loan_repayment(
             f"Loan Repayment ({receipt_number}) — {locked_loan.loan_number} "
             f"[P: {total_principal_paid:,.2f}, I: {total_interest_paid:,.2f}, Pen: {total_penalty_paid:,.2f}]"
         ),
+        data_source=source_tag,
+        backdate_reason=cleaned_backdate_reason[:255],
     )
 
     repayment = LoanRepayment.objects.create(
@@ -1248,7 +1287,21 @@ def record_loan_repayment(
         ledger_entry=rep_ledger,
         recorded_by=recorded_by,
         notes=(notes or "").strip(),
+        data_source=source_tag,
+        backdate_reason=cleaned_backdate_reason[:255],
     )
+    if is_backdated:
+        record_audit_event(
+            category=AuditCategory.LOAN,
+            action="BACKDATED_ENTRY_RECORDED",
+            actor=recorded_by,
+            target=repayment,
+            summary=(
+                f"Backdated loan repayment {receipt_number} for {locked_loan.loan_number} "
+                f"(date: {tx_date}, amount: Ksh {amount:,.2f}). Reason: {cleaned_backdate_reason}"
+            )[:255],
+            metadata={"loan_number": locked_loan.loan_number, "payment_date": str(tx_date), "reason": cleaned_backdate_reason},
+        )
 
     # Clear or restore defaulted loan status cleanly
     prev_status = locked_loan.status

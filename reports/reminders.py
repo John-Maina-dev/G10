@@ -48,6 +48,10 @@ def _dispatch_once(
     send_sms: bool = True,
 ) -> bool:
     """Strictly idempotent reminder dispatch guarded by unique `ReminderDispatchLog.reminder_key`."""
+    from core.migration_guard import is_date_before_or_on_go_live, is_migration_mode_active
+
+    if is_migration_mode_active() or is_date_before_or_on_go_live(target_date):
+        return False
     if recipient is None or not recipient.is_active:
         return False
     if ReminderDispatchLog.objects.filter(reminder_key=reminder_key).exists():
@@ -348,6 +352,17 @@ def run_all_constitutional_reminders(
     send_sms: bool = True,
 ) -> dict[str, int]:
     """Run all 4 constitutional reminder engines and return per-category dispatch counts."""
+    from core.migration_guard import is_migration_mode_active
+
+    if is_migration_mode_active():
+        return {
+            "monthly_contributions": 0,
+            "loan_installments": 0,
+            "upcoming_meetings": 0,
+            "agm_notice_deadline": 0,
+            "total_sent": 0,
+            "skipped_migration_mode": True,
+        }
     today = as_of_date or timezone.localdate()
     c_cnt = dispatch_monthly_contribution_reminders(
         as_of_date=today, send_email=send_email, send_sms=send_sms

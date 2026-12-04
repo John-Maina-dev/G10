@@ -230,6 +230,9 @@ def start_member_stk_push(
     Validate member eligibility, enforce per-member rate limits (1 pending at a time + cooldown),
     create `MpesaTransaction`, and initiate Safaricom Daraja STK Push.
     """
+    from core.migration_guard import assert_mpesa_allowed
+
+    assert_mpesa_allowed()
     cfg = get_mpesa_config()
     if not cfg["enabled"]:
         raise ValidationError("M-Pesa payments are currently disabled in System Settings.")
@@ -862,6 +865,9 @@ def check_pending_stk_transaction(tx_id: int) -> MpesaTransaction:
     - If Daraja returns cancelled/failed -> updates status!
     - If still pending AND older than `mpesa_pending_timeout_minutes` -> marks `TIMEOUT`.
     """
+    from core.migration_guard import assert_mpesa_allowed
+
+    assert_mpesa_allowed()
     cfg = get_mpesa_config()
     tx = (
         MpesaTransaction.objects.select_for_update()
@@ -942,6 +948,17 @@ def check_pending_stk_transaction(tx_id: int) -> MpesaTransaction:
 
 def check_all_pending_mpesa_transactions() -> dict[str, int]:
     """Batch runner invoked by `python manage.py check_pending_mpesa` (cPanel cron)."""
+    from core.migration_guard import is_migration_mode_active
+
+    if is_migration_mode_active():
+        return {
+            "checked": 0,
+            "succeeded": 0,
+            "failed_or_cancelled": 0,
+            "timed_out": 0,
+            "still_pending": 0,
+            "skipped_migration_mode": True,
+        }
     pending_ids = list(
         MpesaTransaction.objects.filter(
             channel=MpesaChannel.STK_PUSH,

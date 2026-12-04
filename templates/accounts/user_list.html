@@ -15,6 +15,9 @@
             <i class="bi bi-archive me-1"></i>Archived ({{ archived_count }})
         </a>
         {% endif %}
+        <a href="{% url 'accounts:approval_log_list' %}" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-clock-history me-1"></i>Approval &amp; Status Log
+        </a>
         <a href="{% url 'accounts:pending_approvals' %}" class="btn btn-outline-warning btn-sm">
             <i class="bi bi-person-check me-1"></i>Pending Approvals
             {% if pending_approvals_count %}<span class="badge text-bg-danger ms-1">{{ pending_approvals_count }}</span>{% endif %}

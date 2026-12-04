@@ -15,6 +15,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from core.constants import RecordSource
 from members.models import Member, MembershipType
 
 
@@ -132,6 +133,13 @@ class EntryShareAccount(models.Model):
         default=EntryShareStatus.PENDING,
         db_index=True,
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -300,6 +308,13 @@ class MonthlyShareContribution(models.Model):
     )
     excuse_note = models.TextField(blank=True)
     paid_date = models.DateField(null=True, blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -376,6 +391,13 @@ class WelfareContribution(models.Model):
         default=WelfareStatus.PENDING,
         db_index=True,
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -442,6 +464,14 @@ class ContributionReceipt(models.Model):
         related_name="issued_contribution_receipts",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -525,6 +555,14 @@ class MemberLedgerEntry(models.Model):
         help_text="External or cross-module reference (e.g. Loan number or Repayment receipt).",
     )
     description = models.CharField(max_length=255)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

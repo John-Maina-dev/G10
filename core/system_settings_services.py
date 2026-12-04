@@ -131,6 +131,7 @@ TAB_DEFAULTS: dict[str, dict] = {
         "allowed_email_domains": "",
         "ip_logging_enabled": True,
         "allow_audit_log_deletion": True,
+        "allow_approval_log_deletion": True,
     },
     "mpesa": {
         "mpesa_enabled": True,
@@ -546,8 +547,12 @@ def send_email_with_system_settings(
     """
     Send an email using live SMTP settings stored in `SystemSetting` when configured,
     falling back gracefully to Django's configured default mailer (e.g. console/locmem in tests).
+
+    Strictly suppressed while Data Migration Mode is active (returns 0).
     """
     sys_cfg = get_system_settings()
+    if getattr(sys_cfg, "data_migration_mode", False):
+        return 0
     from_addr = sys_cfg.smtp_from_email or getattr(
         settings, "DEFAULT_FROM_EMAIL", "noreply@g10-kitale.or.ke"
     )

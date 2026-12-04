@@ -56,8 +56,17 @@ class MeetingListView(LoginRequiredMixin, TemplateView):
 
 class MeetingScheduleView(LoginRequiredMixin, View):
     def post(self, request):
+        from accounts.permissions import can_record_money
+
         requested_type = (request.POST.get("meeting_type") or "").strip()
-        if requested_type == MeetingType.EMERGENCY:
+        is_backdated_req = request.POST.get("is_backdated") in {"1", "true", "on", "yes"}
+        if is_backdated_req:
+            if not (
+                can_record_money(request.user)
+                or has_role_permission(request.user, PermissionCode.MANAGE_MEETINGS_AND_MINUTES)
+            ):
+                raise PermissionDenied("Backdated historical meetings require Treasurer, Chairperson, or Secretary permission.")
+        elif requested_type == MeetingType.EMERGENCY:
             if not has_role_permission(request.user, PermissionCode.CALL_EMERGENCY_MEETING):
                 raise PermissionDenied("Constitutional rule: ONLY the Chairperson may call an Emergency Meeting.")
         elif not has_role_permission(request.user, PermissionCode.MANAGE_MEETINGS_AND_MINUTES):
@@ -79,6 +88,8 @@ class MeetingScheduleView(LoginRequiredMixin, View):
                 issue_notice_now=bool(cd.get("issue_notice_now")),
                 send_sms=True,
                 called_by=request.user,
+                is_backdated=bool(cd.get("is_backdated")),
+                backdate_reason=cd.get("backdate_reason", ""),
             )
             messages.success(request, f"Scheduled meeting {mtg.meeting_code}: {mtg.title}.")
             return redirect(mtg.get_absolute_url())

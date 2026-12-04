@@ -3,8 +3,18 @@
 from dataclasses import dataclass
 from datetime import date
 
+from django.db import models
+
 # Official group formation date (28 April 2019, Kitale, Kenya)
 GROUP_FORMATION_DATE = date(2019, 4, 28)
+
+
+class RecordSource(models.TextChoices):
+    """Provenance tag distinguishing live operational entries from migrated/backdated history."""
+
+    LIVE = "LIVE", "Live"
+    IMPORTED = "IMPORTED", "Imported"
+    BACKDATED = "BACKDATED", "Backdated"
 
 
 class ConstitutionKey:

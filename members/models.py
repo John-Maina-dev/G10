@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.validators import normalize_phone_number, validate_phone_number
-from core.constants import ConstitutionKey
+from core.constants import ConstitutionKey, RecordSource
 from core.crypto import EncryptedTextField, mask_identifier
 from core.services import get_decimal_setting, get_int_setting
 from core.validators import (
@@ -86,17 +86,21 @@ class Member(models.Model):
     id_number = models.CharField(
         max_length=20,
         unique=True,
+        null=True,
+        blank=True,
         verbose_name="ID Number",
         validators=[validate_national_id_number],
-        help_text="National ID or Passport number (masked to non-authorized roles).",
+        help_text="National ID or Passport number (masked to non-authorized roles; cleared if personal data is purged).",
     )
     phone = models.CharField(
         max_length=20,
         unique=True,
+        null=True,
+        blank=True,
         validators=[validate_phone_number],
-        help_text="Kenyan mobile number (e.g. 0712345678 or +254712345678).",
+        help_text="Kenyan mobile number (e.g. 0712345678 or +254712345678; cleared if personal data is purged).",
     )
-    email = models.EmailField(unique=True)
+    email = models.EmailField(unique=True, null=True, blank=True)
     photo = models.ImageField(
         upload_to="members/photos/",
         blank=True,
@@ -147,6 +151,29 @@ class Member(models.Model):
         blank=True,
         related_name="members_updated",
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    is_personal_data_purged = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="True once personal data has been permanently purged while keeping accounting history intact.",
+    )
+    purged_at = models.DateTimeField(null=True, blank=True)
+    statement_pdf_exported_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Last timestamp a full PDF statement was exported (required before personal data purge).",
+    )
+    statement_xlsx_exported_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Last timestamp a full Excel statement was exported (required before personal data purge).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -177,6 +204,16 @@ class Member(models.Model):
 
     def clean(self):
         super().clean()
+        if not self.is_personal_data_purged:
+            missing = {}
+            if not (self.id_number or "").strip():
+                missing["id_number"] = "National ID or Passport number is required."
+            if not (self.phone or "").strip():
+                missing["phone"] = "Phone number is required."
+            if not (self.email or "").strip():
+                missing["email"] = "Email address is required."
+            if missing:
+                raise ValidationError(missing)
         if self.phone:
             self.phone = normalize_phone_number(self.phone)
         if self.email:
@@ -318,6 +355,8 @@ class Member(models.Model):
     @property
     def masked_id_number(self) -> str:
         """Masked ID/Passport number (e.g. ••••0001) for non-privileged views & audit logs."""
+        if self.is_personal_data_purged or not self.id_number:
+            return "Purged"
         return mask_identifier(self.id_number, visible_tail=4)
 
     @property
@@ -395,6 +434,13 @@ class NextOfKin(models.Model):
         blank=True,
         related_name="recorded_next_of_kin",
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -440,3 +486,89 @@ class NextOfKin(models.Model):
 
     def __str__(self) -> str:
         return f"{self.full_name} ({self.get_relationship_display()}) — {self.member.member_number}"
+
+
+class MemberDeletionOption(models.TextChoices):
+    """Action recorded in the permanent MemberDeletionRecord ledger."""
+
+    HARD_DELETE = "HARD_DELETE", "Permanent Delete (No History)"
+    ARCHIVE = "ARCHIVE", "Archived (Records Preserved)"
+    PURGE_PERSONAL_DATA = "PURGE_PERSONAL_DATA", "Personal Data Purged (Financial Records Kept)"
+
+
+class ImmutableMemberDeletionQuerySet(models.QuerySet):
+    """Prevents ORM `.update()` or `.delete()` against permanent `MemberDeletionRecord`s."""
+
+    def update(self, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("MemberDeletionRecord entries are permanent and cannot be modified.")
+
+    def delete(self):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("MemberDeletionRecord entries are permanent and cannot be deleted.")
+
+
+class ImmutableMemberDeletionManager(models.Manager):
+    def get_queryset(self):
+        return ImmutableMemberDeletionQuerySet(self.model, using=self._db)
+
+
+class MemberDeletionRecord(models.Model):
+    """
+    Permanent, non-deletable record of every System Admin member deletion, archive,
+    or personal-data purge. Cannot be edited or deleted via the UI or ORM.
+    """
+
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="member_deletion_records",
+    )
+    deleted_by_email = models.CharField(max_length=254, db_index=True)
+    deleted_at = models.DateTimeField(default=timezone.now, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    reason = models.TextField()
+    member_number = models.CharField(max_length=20, db_index=True)
+    option_used = models.CharField(
+        max_length=25,
+        choices=MemberDeletionOption.choices,
+        db_index=True,
+    )
+    records_kept_counts = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Itemized counts of financial & group records preserved (empty for hard delete).",
+    )
+    total_records_kept = models.PositiveIntegerField(default=0)
+    linked_user_action = models.CharField(max_length=60, blank=True, default="")
+    statement_exported_pdf = models.BooleanField(default=False)
+    statement_exported_xlsx = models.BooleanField(default=False)
+
+    objects = ImmutableMemberDeletionManager()
+
+    class Meta:
+        ordering = ["-deleted_at", "-id"]
+        verbose_name = "Member Deletion Record"
+        verbose_name_plural = "Member Deletion Records"
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        if self.pk is not None and not kwargs.get("force_insert", False):
+            raise PermissionDenied("MemberDeletionRecord entries are permanent and cannot be modified.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("MemberDeletionRecord entries are permanent and cannot be deleted.")
+
+    def __str__(self) -> str:
+        return (
+            f"{self.member_number} [{self.get_option_used_display()}] by "
+            f"{self.deleted_by_email} on {self.deleted_at:%Y-%m-%d %H:%M}"
+        )

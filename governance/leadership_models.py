@@ -16,6 +16,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from core.constants import RecordSource
 from core.models import (
     ConstitutionSetting,
     ConstitutionSettingHistory,
@@ -293,6 +294,13 @@ class OfficeBearerTerm(models.Model):
         blank=True,
         related_name="recorded_office_terms",
     )
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

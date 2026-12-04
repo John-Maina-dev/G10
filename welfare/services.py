@@ -105,6 +105,9 @@ def record_monthly_welfare_contribution(
     payment_method: str = PaymentMethod.BANK_DEPOSIT,
     payment_reference: str = "",
     notes: str = "",
+    custom_receipt_number: str = "",
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ):
     """
     Record a member's monthly welfare contribution (defaults to live Ksh 1,500.00
@@ -126,6 +129,9 @@ def record_monthly_welfare_contribution(
         period_month=month,
         welfare_amount=monthly_amount,
         notes=notes,
+        custom_receipt_number=custom_receipt_number,
+        is_backdated=is_backdated,
+        backdate_reason=backdate_reason,
     )
 
 
@@ -470,6 +476,9 @@ def record_welfare_refund(
     payment_method: str = PaymentMethod.BANK_DEPOSIT,
     payment_reference: str = "",
     notes: str = "",
+    custom_receipt_number: str = "",
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ) -> WelfareRefund:
     """
     Record a welfare refund installment through the Treasurer until the disbursed
@@ -477,10 +486,27 @@ def record_welfare_refund(
 
     STRICT RBAC: Only the Treasurer (`can_record_money`) may record welfare refunds.
     """
+    from core.audit import record_audit_event
+    from core.constants import RecordSource
+    from core.migration_guard import assert_date_not_locked_by_finalized_migration
+    from core.models import AuditCategory
+
     if not can_record_money(received_by):
         raise PermissionDenied("Only the Treasurer is permitted to receive welfare refunds.")
 
     tx_date = refund_date or timezone.localdate()
+    assert_date_not_locked_by_finalized_migration(tx_date)
+
+    cleaned_bd = (backdate_reason or "").strip()
+    if is_backdated and len(cleaned_bd) < 5:
+        raise ValidationError(
+            {"backdate_reason": "Provide a clear reason for this backdated entry (at least 5 characters)."}
+        )
+    cleaned_rcpt = (custom_receipt_number or "").strip().upper()
+    if cleaned_rcpt and WelfareRefund.objects.filter(receipt_number=cleaned_rcpt).exists():
+        raise ValidationError({"original_receipt_number": f"Welfare refund receipt '{cleaned_rcpt}' already exists."})
+    source_tag = RecordSource.BACKDATED if is_backdated else RecordSource.LIVE
+
     amount = _q(amount)
     if amount <= ZERO:
         raise ValidationError({"amount": "Refund amount must be greater than zero."})
@@ -500,7 +526,7 @@ def record_welfare_refund(
         )
 
     remitter = payer_member or locked.member
-    receipt_number = _next_code(WelfareRefund, "receipt_number", f"G10-WRCT-{tx_date.year}-")
+    receipt_number = cleaned_rcpt or _next_code(WelfareRefund, "receipt_number", f"G10-WRCT-{tx_date.year}-")
 
     ledger_entry = MemberLedgerEntry.objects.create(
         member=remitter,
@@ -513,6 +539,8 @@ def record_welfare_refund(
             f"Welfare Refund ({receipt_number}) — Claim {locked.claim_number} "
             f"({locked.member.full_name})"
         ),
+        data_source=source_tag,
+        backdate_reason=cleaned_bd[:255],
     )
 
     refund = WelfareRefund.objects.create(
@@ -526,7 +554,18 @@ def record_welfare_refund(
         received_by=received_by,
         ledger_entry=ledger_entry,
         notes=(notes or "").strip(),
+        data_source=source_tag,
+        backdate_reason=cleaned_bd[:255],
     )
+    if is_backdated:
+        record_audit_event(
+            category=AuditCategory.WELFARE,
+            action="BACKDATED_ENTRY_RECORDED",
+            actor=received_by,
+            target=refund,
+            summary=f"Backdated welfare refund {receipt_number} ({tx_date}, Ksh {amount:,.2f}). Reason: {cleaned_bd}"[:255],
+            metadata={"claim_number": locked.claim_number, "refund_date": str(tx_date), "reason": cleaned_bd},
+        )
 
     locked.total_refunded = _q(locked.total_refunded + amount)
     if locked.total_refunded >= locked.disbursed_amount:

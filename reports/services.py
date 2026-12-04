@@ -56,8 +56,15 @@ def _q(val: Decimal) -> Decimal:
 # =============================================================================
 
 
-def build_member_statement_report(member: Member, as_of_date: date | None = None) -> dict:
-    """Compile a member's complete financial statement across all G-10 modules."""
+def build_member_statement_report(
+    member: Member, as_of_date: date | None = None, full_ledger: bool = False
+) -> dict:
+    """
+    Compile a member's complete financial statement across all G-10 modules.
+
+    `full_ledger=True` returns every ledger line (used for the pre-purge archival export);
+    otherwise only the 200 most recent lines are included.
+    """
     today = as_of_date or timezone.localdate()
     contrib = get_member_contributions_summary(member, as_of_date=today)
     loans_summary = get_member_loan_summary(member)
@@ -75,11 +82,12 @@ def build_member_statement_report(member: Member, as_of_date: date | None = None
         WelfareClaim.objects.filter(member=member).order_by("-event_date", "-id")
     )
     fines = list(Fine.objects.filter(member=member).order_by("-incident_date", "-id"))
-    ledger_entries = list(
+    ledger_qs = (
         MemberLedgerEntry.objects.filter(member=member, transaction_date__lte=today)
         .select_related("receipt")
-        .order_by("-transaction_date", "-id")[:200]
+        .order_by("-transaction_date", "-id")
     )
+    ledger_entries = list(ledger_qs if full_ledger else ledger_qs[:200])
 
     total_arrears_and_obligations = _q(
         contrib["monthly_share_arrears"]

@@ -78,6 +78,7 @@
                     <td>
                         <span class="badge text-bg-light border text-dark">{{ rec.scope_type }}</span>
                         {% if rec.module_filter %}<span class="badge text-bg-primary bg-opacity-10 text-primary">{{ rec.module_filter }}</span>{% endif %}
+                        {% if rec.target_user_email %}<div class="text-muted">User: <code>{{ rec.target_user_email }}</code></div>{% endif %}
                         {% if rec.date_from or rec.date_to %}
                         <div class="text-muted">{{ rec.date_from|default:"Start" }} &rarr; {{ rec.date_to|default:"Now" }}</div>
                         {% endif %}

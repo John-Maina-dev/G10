@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Existing Records &amp; Data Migration | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Existing Records &amp; Data Migration{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Data Migration Hub (Paper &amp; Excel Cut-Over)</h2>
+        <p class="text-muted small mb-0">
+            Mix <strong>Opening Balances</strong> for older closed years with <strong>Full History</strong> for the current year and running loans — with full double-entry ledger posting, validation, rollback, and reconciliation.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'data_migration:guide' %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-journal-bookmark me-1"></i>How to Enter Records
+        </a>
+        {% if can_manage %}
+        <a href="{% url 'data_migration:wizard' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Import Wizard
+        </a>
+        <a href="{% url 'data_migration:bulk_entry' %}" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-table me-1"></i>Bulk-Entry Grid
+        </a>
+        {% endif %}
+        <a href="{% url 'data_migration:reconciliation' %}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-clipboard2-check me-1"></i>Reconciliation
+        </a>
+        <a href="{% url 'data_migration:member_statements' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-person-check me-1"></i>Member Confirmations
+        </a>
+    </div>
+</div>
+
+<!-- Migration Mode & Status KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-4">
+        <div class="card g10-card h-100 {% if sys_cfg.data_migration_mode %}border-warning{% elif sys_cfg.migration_finalized_lock %}border-success{% endif %}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small text-muted fw-semibold">Migration Mode Status</span>
+                    {% if sys_cfg.data_migration_mode %}
+                    <span class="badge text-bg-warning text-dark">ACTIVE</span>
+                    {% elif sys_cfg.migration_finalized_lock %}
+                    <span class="badge text-bg-success">FINALIZED &amp; LOCKED</span>
+                    {% else %}
+                    <span class="badge text-bg-secondary">OFF (LIVE)</span>
+                    {% endif %}
+                </div>
+                <div class="small">
+                    Go-Live / Cut-Over Date:
+                    <strong>{% if sys_cfg.migration_go_live_date %}{{ sys_cfg.migration_go_live_date|date:"d M Y" }}{% else %}Not set{% endif %}</strong>
+                </div>
+                {% if can_manage_users %}
+                <a href="{% url 'system_settings:hub' %}?tab=maintenance" class="btn btn-link btn-sm px-0 mt-1">
+                    Configure in System Settings &rarr;
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted fw-semibold mb-1">Imported System Totals</div>
+                <div class="small">Shares: <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ live_totals.system_total_shares|floatformat:2|intcomma }}</strong></div>
+                <div class="small">Welfare Fund: <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ live_totals.system_welfare_fund|floatformat:2|intcomma }}</strong></div>
+                <div class="small">Loans Outstanding: <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ live_totals.system_loans_outstanding|floatformat:2|intcomma }}</strong></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted fw-semibold mb-1">Reconciliation &amp; Member Confirmations</div>
+                <div class="small">
+                    Reconciliation:
+                    {% if latest_reconciliation %}
+                    <span class="badge text-bg-{{ latest_reconciliation.status_badge_class }}">{{ latest_reconciliation.get_status_display }}</span>
+                    {% else %}
+                    <span class="badge text-bg-light border text-dark">Not started</span>
+                    {% endif %}
+                </div>
+                <div class="small mt-1">
+                    Confirmed Statements: <strong>{{ confirmation_counts.confirmed }} / {{ confirmation_counts.total }}</strong>
+                    {% if confirmation_counts.disputed %}
+                    &bull; <span class="text-danger fw-semibold">{{ confirmation_counts.disputed }} Disputed</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 14 Downloadable Excel Templates -->
+<div class="card g10-card mb-4">
+    <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-excel me-2 text-success"></i>Downloadable Excel Templates (Dropdowns + Example Row + Instructions Tab)</h3>
+        <a href="{% url 'data_migration:guide' %}" class="small text-decoration-none">View recommended import order &rarr;</a>
+    </div>
+    <div class="card-body">
+        <div class="row g-2">
+            {% for tpl in templates_list %}
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="border rounded p-2 d-flex justify-content-between align-items-center gap-2 h-100">
+                    <div class="min-w-0">
+                        <div class="fw-semibold small text-truncate">{{ tpl.title }}</div>
+                        <div class="text-muted" style="font-size: 0.74rem;"><code>{{ tpl.filename }}</code></div>
+                    </div>
+                    <div class="d-flex gap-1 flex-shrink-0">
+                        <a href="{% url 'data_migration:download_template' tpl.data_type %}" class="btn btn-outline-success btn-sm py-0 px-2" title="Download Excel Template">
+                            <i class="bi bi-download"></i>
+                        </a>
+                        {% if can_manage %}
+                        <a href="{% url 'data_migration:wizard' %}?type={{ tpl.data_type }}" class="btn btn-outline-primary btn-sm py-0 px-2" title="Import this data type">
+                            <i class="bi bi-upload"></i>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Recent Import Batches -->
+<div class="card g10-card">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Import Batches &amp; Rollback History</h3>
+        <span class="badge text-bg-light border text-dark">{{ batches|length }} recent</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>Batch Code</th>
+                    <th>Data Type</th>
+                    <th>File</th>
+                    <th>Status</th>
+                    <th class="text-end">Created</th>
+                    <th class="text-end">Rejected</th>
+                    <th>Uploaded By</th>
+                    <th>When</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in batches %}
+                <tr>
+                    <td><a href="{% url 'data_migration:batch_detail' b.pk %}" class="fw-semibold text-decoration-none">{{ b.batch_code }}</a></td>
+                    <td>{{ b.get_data_type_display }}</td>
+                    <td class="text-muted">{{ b.source_filename|default:"—" }}</td>
+                    <td><span class="badge text-bg-{{ b.status_badge_class }}">{{ b.get_status_display }}</span></td>
+                    <td class="text-end fw-semibold">{{ b.rows_created }}</td>
+                    <td class="text-end {% if b.rows_rejected %}text-danger fw-semibold{% else %}text-muted{% endif %}">{{ b.rows_rejected }}</td>
+                    <td>{{ b.uploaded_by.display_name|default:"System" }}</td>
+                    <td class="text-nowrap">{{ b.uploaded_at|date:"d M Y, H:i" }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'data_migration:batch_detail' b.pk %}" class="btn btn-outline-primary btn-sm py-0 px-2">Details</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">No import batches recorded yet. Start with the Import Wizard or Bulk-Entry Grid.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+

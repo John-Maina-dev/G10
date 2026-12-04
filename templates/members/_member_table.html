@@ -73,13 +73,19 @@
                                 <a href="{% url 'members:detail' member.pk %}" class="fw-semibold text-decoration-none">
                                     {{ member.full_name }}
                                 </a>
-                                <div class="text-muted">{{ member.member_number }}</div>
+                                <div class="text-muted">
+                                    {{ member.member_number }}
+                                    {% if member.data_source == 'IMPORTED' %}<span class="badge text-bg-info bg-opacity-25 text-dark ms-1">Imported</span>{% elif member.data_source == 'BACKDATED' %}<span class="badge text-bg-warning bg-opacity-25 text-dark ms-1">Backdated</span>{% endif %}
+                                    {% if member.is_personal_data_purged %}<span class="badge text-bg-secondary ms-1">Data Purged</span>{% endif %}
+                                </div>
                             </div>
                         </div>
                     </td>
                     <td>
-                        {% if can_view_all_id_numbers or member.user_id == user.id %}
-                        <code>{{ member.id_number }}</code>
+                        {% if member.is_personal_data_purged %}
+                        <span class="text-muted" title="Personal data purged"><i class="bi bi-eraser-fill me-1 small"></i>Purged</span>
+                        {% elif can_view_all_id_numbers or member.user_id == user.id %}
+                        <code>{{ member.id_number|default:"—" }}</code>
                         {% else %}
                         <span class="text-muted" title="National ID masked for privacy">
                             <i class="bi bi-lock-fill me-1 small"></i>{{ member.masked_id_number }}
@@ -87,8 +93,8 @@
                         {% endif %}
                     </td>
                     <td>
-                        <div>{{ member.phone }}</div>
-                        <div class="text-muted">{{ member.email }}</div>
+                        <div>{{ member.phone|default:"—" }}</div>
+                        <div class="text-muted">{{ member.email|default:"" }}</div>
                     </td>
                     <td>
                         {% if member.is_founding %}

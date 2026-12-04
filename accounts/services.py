@@ -1147,32 +1147,41 @@ def complete_admin_reset_link(
 @transaction.atomic
 def delete_account_approval_logs(
     *,
-    target_user: User,
     actor: User,
     password: str,
     reason: str,
+    target_user: User | None = None,
     scope: str = "bulk",
     log_id: int | None = None,
     log_ids: list[int] | None = None,
+    date_from=None,
+    date_to=None,
+    action_filter: str = "",
+    search_query: str = "",
+    exported_before_delete: bool = False,
     ip_address: str | None = None,
 ) -> dict:
     """
     Authorized System Admin / Super Admin-only hard deletion of `AccountApprovalLog` entries
-    from a user's Account Approval & Status Audit Trail.
+    from a user's detail page or the global Account Approval Log screen.
 
     Supports:
     - `scope="single"` (`log_id` required)
     - `scope="bulk"` (`log_ids` required)
-    - `scope="all"` (clears all `AccountApprovalLog` entries for `target_user`)
+    - `scope="all"` (all entries for `target_user`, or all filtered entries if `target_user` is None)
+    - `scope="filtered"` / `"date_range"` (all entries matching `target_user`, `date_from`, `date_to`, `action_filter`, `search_query`)
 
     Enforces:
     1. Strictly active System Admin or Super Admin (`is_superuser` or `role == SYSTEM_ADMIN`).
-    2. `SystemSetting.allow_audit_log_deletion` must be enabled.
+    2. Both `SystemSetting.allow_approval_log_deletion` ("Allow deletion of approval and status logs")
+       and `SystemSetting.allow_audit_log_deletion` must be enabled.
     3. Admin password re-entry verified via `actor.check_password(password)`.
     4. Typed deletion reason (at least 5 characters).
-    5. Creates a permanent `core.AuditDeletionRecord` (visible in Audit Log -> Deletion History)
-       and appends an `ACCOUNT_APPROVAL_LOG_DELETED` event to `core.AuditLog`.
+    5. Creates a permanent `core.AuditDeletionRecord` (who, when, IP, reason, count, date range,
+       user concerned, exported flag) and appends an `ACCOUNT_APPROVAL_LOG_DELETED` event to `core.AuditLog`.
     """
+    from datetime import datetime as _dt
+    from django.db.models import Q as _Q
     from core.models import AuditDeletionRecord
     from core.system_settings_services import get_system_settings
 
@@ -1188,6 +1197,10 @@ def delete_account_approval_logs(
         )
 
     sys_cfg = get_system_settings()
+    if not getattr(sys_cfg, "allow_approval_log_deletion", True):
+        raise PermissionDenied(
+            "Deletion of Account Approval and Status logs is currently disabled in System Settings (Security tab)."
+        )
     if not getattr(sys_cfg, "allow_audit_log_deletion", True):
         raise PermissionDenied(
             "Audit log deletion is currently disabled in System Settings (Security tab)."
@@ -1203,7 +1216,10 @@ def delete_account_approval_logs(
         )
 
     normalized_scope = (scope or "bulk").strip().lower()
-    qs = AccountApprovalLog.objects.filter(user=target_user)
+    qs = AccountApprovalLog.objects.select_related("user").all()
+    if target_user is not None:
+        qs = qs.filter(user=target_user)
+
     if normalized_scope == "single":
         if not log_id:
             raise ValidationError("Select an approval trail entry to delete.")
@@ -1215,21 +1231,59 @@ def delete_account_approval_logs(
             raise ValidationError("Select at least one approval trail entry to delete.")
         qs = qs.filter(pk__in=valid_ids)
         scope_type = "BULK"
-    elif normalized_scope == "all":
+    elif normalized_scope in {"all", "filtered", "date_range"}:
+        if normalized_scope == "date_range" and not (date_from or date_to):
+            raise ValidationError("Specify at least a From Date or To Date for date-range deletion.")
+        if target_user is None and not (
+            date_from or date_to or (action_filter or "").strip() or (search_query or "").strip()
+        ):
+            raise ValidationError(
+                "Apply at least one filter (user, date range, action or search) before deleting filtered entries."
+            )
+        if date_from:
+            start_dt = timezone.make_aware(_dt.combine(date_from, _dt.min.time()))
+            qs = qs.filter(created_at__gte=start_dt)
+        if date_to:
+            end_dt = timezone.make_aware(_dt.combine(date_to, _dt.max.time()))
+            qs = qs.filter(created_at__lte=end_dt)
+        if action_filter and action_filter in AccountApprovalAction.values:
+            qs = qs.filter(action=action_filter)
+        cleaned_q = (search_query or "").strip()
+        if cleaned_q:
+            qs = qs.filter(
+                _Q(user__email__icontains=cleaned_q)
+                | _Q(user__first_name__icontains=cleaned_q)
+                | _Q(user__last_name__icontains=cleaned_q)
+                | _Q(reason__icontains=cleaned_q)
+                | _Q(action__icontains=cleaned_q)
+            )
         scope_type = "FILTERED"
     else:
         raise ValidationError("Invalid deletion scope specified.")
 
-    rows = list(qs.values_list("pk", "action").order_by("id"))
+    rows = list(qs.values_list("pk", "action", "user_id", "user__email").order_by("id"))
     if not rows:
         raise ValidationError("No matching Account Approval & Status Audit Trail entries found to delete.")
 
-    deleted_ids = [pk for pk, _ in rows]
+    deleted_ids = [pk for pk, _, _, _ in rows]
     deleted_count = len(deleted_ids)
+
+    distinct_users = {(uid, uemail) for _, _, uid, uemail in rows if uid is not None}
+    resolved_target_user = target_user
+    resolved_target_email = target_user.email if target_user is not None else ""
+    if resolved_target_user is None:
+        if len(distinct_users) == 1:
+            only_uid, only_email = next(iter(distinct_users))
+            resolved_target_user = User.objects.filter(pk=only_uid).first()
+            resolved_target_email = only_email or ""
+        elif len(distinct_users) > 1:
+            resolved_target_email = f"Multiple users ({len(distinct_users)})"
+
+    who_label = resolved_target_email or "all users"
     id_summary = (
-        f"ApprovalLog #{deleted_ids[0]} ({target_user.email})"
+        f"ApprovalLog #{deleted_ids[0]} ({who_label})"
         if deleted_count == 1
-        else f"ApprovalLogs #{deleted_ids[0]}..#{deleted_ids[-1]} ({deleted_count} entries for {target_user.email})"
+        else f"ApprovalLogs #{deleted_ids[0]}..#{deleted_ids[-1]} ({deleted_count} entries; {who_label})"
     )
 
     AccountApprovalLog.objects.filter(pk__in=deleted_ids).delete()
@@ -1241,26 +1295,34 @@ def delete_account_approval_logs(
         reason=cleaned_reason,
         entries_deleted_count=deleted_count,
         scope_type=scope_type,
+        date_from=date_from,
+        date_to=date_to,
         module_filter="ACCOUNT_APPROVAL_LOG",
-        search_filter=f"user:{target_user.email}"[:160],
+        target_user=resolved_target_user,
+        target_user_email=resolved_target_email[:254],
+        search_filter=(f"user:{resolved_target_email}" if resolved_target_email else (search_query or ""))[:160],
         deleted_sequence_summary=id_summary[:255],
-        exported_before_delete=False,
+        exported_before_delete=bool(exported_before_delete),
     )
 
     record_audit_event(
         category=AuditCategory.SECURITY,
         action="ACCOUNT_APPROVAL_LOG_DELETED",
         actor=actor,
-        target=target_user,
+        target=resolved_target_user,
+        target_repr=resolved_target_email or "Account Approval Logs",
         summary=(
             f"System Admin {actor.email} deleted {deleted_count} Account Approval & Status Audit Trail "
-            f"entry/entries for {target_user.email}. Reason: {cleaned_reason}"
+            f"entry/entries ({who_label}). Reason: {cleaned_reason}"
         ),
         metadata={
-            "target_user_id": target_user.pk,
-            "target_user_email": target_user.email,
+            "target_user_id": resolved_target_user.pk if resolved_target_user else None,
+            "target_user_email": resolved_target_email,
             "deleted_count": deleted_count,
             "scope": normalized_scope,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "exported_before_delete": bool(exported_before_delete),
             "deletion_record_id": deletion_record.pk,
             "reason": cleaned_reason,
         },
@@ -1271,6 +1333,7 @@ def delete_account_approval_logs(
         "deleted_count": deleted_count,
         "deletion_record_id": deletion_record.pk,
         "scope": normalized_scope,
+        "target_user_email": resolved_target_email,
     }
 
 

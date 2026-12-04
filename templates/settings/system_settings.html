@@ -656,15 +656,60 @@
                 </div>
             </div>
 
-            <!-- Maintenance Mode Toggle -->
+            <!-- Maintenance Mode & Data Migration Mode Controls -->
             <div class="card g10-card border-warning">
-                <div class="card-header py-3">
-                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-tools me-2 text-warning"></i>Maintenance Mode</h3>
+                <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-tools me-2 text-warning"></i>Data Migration Mode &amp; Maintenance Mode</h3>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-database-up me-1"></i>Open Existing Records / Migration Hub
+                        </a>
+                        <a href="{% url 'data_migration:reconciliation' %}" class="btn btn-outline-success btn-sm">
+                            <i class="bi bi-clipboard2-check me-1"></i>Reconciliation &amp; Finalize
+                        </a>
+                    </div>
                 </div>
                 <div class="card-body">
                     <form method="post" novalidate>
                         {% csrf_token %}
                         <input type="hidden" name="active_tab" value="maintenance">
+                        {% if forms_by_tab.maintenance.non_field_errors %}
+                        <div class="alert alert-danger small py-2 mb-3">
+                            {{ forms_by_tab.maintenance.non_field_errors }}
+                        </div>
+                        {% endif %}
+
+                        <div class="p-3 rounded border mb-3 {% if SYS.data_migration_mode %}bg-warning bg-opacity-10 border-warning{% else %}bg-light{% endif %}">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <span class="fw-bold small"><i class="bi bi-database-fill-gear me-1 text-primary"></i>Data Migration Mode (Paper / Excel Cut-Over)</span>
+                                {% if SYS.data_migration_mode %}
+                                <span class="badge text-bg-warning text-dark">ACTIVE — Notifications, Penalties &amp; M-Pesa Suppressed</span>
+                                {% elif SYS.migration_finalized_lock %}
+                                <span class="badge text-bg-success">Finalized on {{ SYS.migration_finalized_at|date:"d M Y" }} (Pre-Go-Live Read-Only)</span>
+                                {% else %}
+                                <span class="badge text-bg-secondary">Off (Live Operations)</span>
+                                {% endif %}
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                {{ forms_by_tab.maintenance.data_migration_mode }}
+                                <label class="form-check-label small fw-semibold" for="{{ forms_by_tab.maintenance.data_migration_mode.id_for_label }}">
+                                    Enable Data Migration Mode (suppresses all SMS, email, notifications, auto penalties/fines, reminders &amp; M-Pesa calls; turning off requires passing Reconciliation)
+                                </label>
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-md-5">
+                                    <label class="form-label small fw-semibold mb-1" for="{{ forms_by_tab.maintenance.migration_go_live_date.id_for_label }}">Go-Live / Cut-Over Date</label>
+                                    {{ forms_by_tab.maintenance.migration_go_live_date }}
+                                    {% if forms_by_tab.maintenance.migration_go_live_date.errors %}
+                                    <div class="text-danger small mt-1">{{ forms_by_tab.maintenance.migration_go_live_date.errors }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="col-12 col-md-7 small text-muted pt-md-3">
+                                    Auto penalties, reminders, and crons ignore dates on or before this cut-over date. After finalization, records dated on or before Go-Live become read-only except by reversal entries.
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="form-check form-switch mb-3">
                             {{ forms_by_tab.maintenance.maintenance_mode }}
                             <label class="form-check-label small fw-semibold" for="{{ forms_by_tab.maintenance.maintenance_mode.id_for_label }}">
@@ -675,7 +720,7 @@
                             <label class="form-label small fw-semibold mb-1">Maintenance Notice Message</label>
                             {{ forms_by_tab.maintenance.maintenance_message }}
                         </div>
-                        <button type="submit" class="btn btn-g10 btn-sm">Save Maintenance Mode</button>
+                        <button type="submit" class="btn btn-g10 btn-sm">Save Migration &amp; Maintenance Settings</button>
                     </form>
                 </div>
             </div>

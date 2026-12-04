@@ -244,7 +244,12 @@ def ensure_monthly_obligations(
 
 
 def generate_next_receipt_number(receipt_date: date) -> str:
-    """Generate sequential yearly Treasurer receipt numbers: `G10-RCT-YYYY-0001`."""
+    """
+    Generate sequential yearly Treasurer receipt numbers: `G10-RCT-YYYY-0001`.
+
+    Automatically continues after the highest imported or custom paper receipt number
+    and honors `SystemSetting.next_receipt_number` so imported numbers never collide.
+    """
     prefix = f"G10-RCT-{receipt_date.year}-"
     existing_numbers = ContributionReceipt.objects.select_for_update().filter(
         receipt_number__startswith=prefix
@@ -255,7 +260,17 @@ def generate_next_receipt_number(receipt_date: date) -> str:
         match = re.search(r"(\d+)$", code or "")
         if match:
             max_seq = max(max_seq, int(match.group(1)))
-    return f"{prefix}{max_seq + 1:04d}"
+
+    # Also honor SystemSetting.next_receipt_number floor (updated on historical imports/custom receipts)
+    try:
+        from core.system_settings_models import SystemSetting
+
+        floor_seq = max(1, int(SystemSetting.get_solo().next_receipt_number or 1))
+    except Exception:
+        floor_seq = 1
+
+    next_seq = max(max_seq + 1, floor_seq)
+    return f"{prefix}{next_seq:04d}"
 
 
 @transaction.atomic
@@ -274,6 +289,9 @@ def record_contribution_payment(
     penalty_amount: Decimal = ZERO,
     notes: str = "",
     allow_automated_mpesa: bool = False,
+    custom_receipt_number: str = "",
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ) -> ContributionReceipt:
     """
     Record a member's contribution payment, update schedules/obligations, write
@@ -281,11 +299,38 @@ def record_contribution_payment(
 
     STRICT RBAC: Only the Treasurer (`can_record_money(recorded_by)`) may invoke this
     (unless `allow_automated_mpesa=True` from the verified Daraja callback processor).
+    Supports optional `is_backdated=True` (marked `BACKDATED`, audited, preserves original
+    `custom_receipt_number` and advances the receipt sequence cleanly).
     """
+    from core.audit import record_audit_event
+    from core.constants import RecordSource
+    from core.migration_guard import assert_date_not_locked_by_finalized_migration
+    from core.models import AuditCategory
+
     if not allow_automated_mpesa and not can_record_money(recorded_by):
         raise PermissionDenied("Only the Treasurer is permitted to record money.")
 
     tx_date = payment_date or timezone.localdate()
+    assert_date_not_locked_by_finalized_migration(tx_date)
+
+    cleaned_backdate_reason = (backdate_reason or "").strip()
+    if is_backdated and len(cleaned_backdate_reason) < 5:
+        raise ValidationError(
+            {"backdate_reason": "Provide a clear reason for this backdated entry (at least 5 characters)."}
+        )
+
+    cleaned_custom_receipt = (custom_receipt_number or "").strip().upper()
+    if cleaned_custom_receipt:
+        if ContributionReceipt.objects.filter(receipt_number=cleaned_custom_receipt).exists():
+            raise ValidationError(
+                {
+                    "original_receipt_number": (
+                        f"Receipt number '{cleaned_custom_receipt}' already exists. Receipt numbers must be unique."
+                    )
+                }
+            )
+    source_tag = RecordSource.BACKDATED if is_backdated else RecordSource.LIVE
+
     year = period_year or tx_date.year
     month = period_month or tx_date.month
 
@@ -338,8 +383,9 @@ def record_contribution_payment(
                 }
             )
 
+    final_receipt_no = cleaned_custom_receipt or generate_next_receipt_number(tx_date)
     receipt = ContributionReceipt.objects.create(
-        receipt_number=generate_next_receipt_number(tx_date),
+        receipt_number=final_receipt_no,
         member=member,
         receipt_date=tx_date,
         payment_method=payment_method,
@@ -347,7 +393,19 @@ def record_contribution_payment(
         total_amount=total_amount,
         issued_by=recorded_by,
         notes=(notes or "").strip(),
+        data_source=source_tag,
+        backdate_reason=cleaned_backdate_reason[:255],
     )
+    if cleaned_custom_receipt:
+        m_seq = re.search(r"(\d+)$", cleaned_custom_receipt)
+        if m_seq:
+            from core.system_settings_models import SystemSetting
+
+            cfg = SystemSetting.get_solo()
+            seq_num = int(m_seq.group(1))
+            if seq_num + 1 > (cfg.next_receipt_number or 1):
+                cfg.next_receipt_number = seq_num + 1
+                cfg.save(update_fields=["next_receipt_number"])
 
     # 1. Allocate Entry Share payment across Deposit (#0) then Installments (#1..#N)
     if entry_share_amount > ZERO and entry_account is not None:
@@ -459,6 +517,28 @@ def record_contribution_payment(
             description=f"Monthly Welfare Contribution ({welfare_obligation.period_label})",
         )
 
+    if is_backdated:
+        MemberLedgerEntry.objects.filter(receipt=receipt).update(
+            data_source=RecordSource.BACKDATED,
+            backdate_reason=cleaned_backdate_reason[:255],
+        )
+        record_audit_event(
+            category=AuditCategory.FINANCIAL,
+            action="BACKDATED_ENTRY_RECORDED",
+            actor=recorded_by,
+            target=receipt,
+            summary=(
+                f"Backdated contribution receipt {receipt.receipt_number} for {member.member_number} "
+                f"(date: {tx_date}, amount: Ksh {total_amount:,.2f}). Reason: {cleaned_backdate_reason}"
+            )[:255],
+            metadata={
+                "receipt_number": receipt.receipt_number,
+                "payment_date": str(tx_date),
+                "amount": str(total_amount),
+                "reason": cleaned_backdate_reason,
+            },
+        )
+
     # Re-evaluate 3-month missed flag in case arrears were cleared
     evaluate_member_default_flag(member, as_of_date=tx_date, resolved_by=recorded_by)
     return receipt
@@ -543,8 +623,22 @@ def process_month_end_defaults(
        recording a `DEFAULT_PENALTY_CHARGE` ledger entry.
     2. Marks overdue `WelfareContribution` and `EntryShareInstallment` / `EntryShareAccount`.
     3. Raises/updates automatic `MembershipDefaultFlag` when a member has missed >= 3 months.
+
+    Strictly skipped during Data Migration Mode, and never applies automatic penalties to
+    historical obligations with `due_date <= migration_go_live_date`.
     """
+    from core.migration_guard import get_migration_go_live_date, is_migration_mode_active
+
+    if is_migration_mode_active():
+        return {
+            "penalties_applied": 0,
+            "welfare_marked_overdue": 0,
+            "active_default_flags": 0,
+            "skipped_migration_mode": True,
+        }
+
     today = as_of_date or timezone.localdate()
+    go_live_date = get_migration_go_live_date()
     default_fine = _q(get_decimal_setting(ConstitutionKey.FINE_MONTHLY_SHARE_DEFAULT))
 
     penalties_applied = 0
@@ -560,6 +654,8 @@ def process_month_end_defaults(
         )
         .exclude(status__in=[MonthlyShareStatus.PAID, MonthlyShareStatus.EXCUSED])
     )
+    if go_live_date is not None:
+        past_due_shares = past_due_shares.filter(due_date__gt=go_live_date)
     for obs in past_due_shares:
         if obs.amount_paid >= obs.amount_due:
             obs.status = MonthlyShareStatus.PAID

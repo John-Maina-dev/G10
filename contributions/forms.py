@@ -106,6 +106,33 @@ class RecordContributionPaymentForm(forms.Form):
             }
         ),
     )
+    is_backdated = forms.BooleanField(
+        label="Backdated entry (enter past payment with original date & receipt)",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    original_receipt_number = forms.CharField(
+        label="Original Paper Receipt Number (optional — must be unique)",
+        max_length=30,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Leave blank to auto-generate, or enter paper receipt no. e.g. G10-RCT-2025-0120",
+            }
+        ),
+    )
+    backdate_reason = forms.CharField(
+        label="Reason for Backdated Entry (required if Backdated)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "e.g. Entering verified cashbook receipt from prior month",
+            }
+        ),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

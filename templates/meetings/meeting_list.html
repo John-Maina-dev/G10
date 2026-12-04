@@ -45,11 +45,19 @@
             <div class="col-md-3"><label class="form-label small mb-1">Venue</label>{{ schedule_form.venue }}</div>
             <div class="col-md-2"><label class="form-label small mb-1">Start Time</label>{{ schedule_form.start_time }}</div>
             <div class="col-md-10"><label class="form-label small mb-1">Agenda</label>{{ schedule_form.agenda }}</div>
-            <div class="col-12">
+            <div class="col-12 col-md-5">
                 <div class="form-check">
                     {{ schedule_form.issue_notice_now }}
                     <label class="form-check-label small">{{ schedule_form.issue_notice_now.label }}</label>
                 </div>
+                <div class="form-check mt-1">
+                    {{ schedule_form.is_backdated }}
+                    <label class="form-check-label small fw-semibold">{{ schedule_form.is_backdated.label }}</label>
+                </div>
+            </div>
+            <div class="col-12 col-md-7">
+                <label class="form-label small mb-1">{{ schedule_form.backdate_reason.label }}</label>
+                {{ schedule_form.backdate_reason }}
             </div>
             <div class="col-12 mt-2"><button type="submit" class="btn btn-g10 btn-sm">Schedule Meeting</button></div>
         </form>

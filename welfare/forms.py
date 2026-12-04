@@ -65,6 +65,23 @@ class MonthlyWelfarePaymentForm(forms.Form):
         required=False,
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
     )
+    is_backdated = forms.BooleanField(
+        label="Backdated entry (post with original historical date)",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    original_receipt_number = forms.CharField(
+        label="Original Paper Receipt Number (optional)",
+        max_length=30,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional unique original receipt no."}),
+    )
+    backdate_reason = forms.CharField(
+        label="Reason for Backdated Entry (required if Backdated)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Entering verified historical welfare slip"}),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -327,6 +344,23 @@ class RecordWelfareRefundForm(forms.Form):
     notes = forms.CharField(
         required=False,
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+    )
+    is_backdated = forms.BooleanField(
+        label="Backdated entry (post with original historical date)",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    original_receipt_number = forms.CharField(
+        label="Original Paper Receipt Number (optional)",
+        max_length=30,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional unique original receipt no."}),
+    )
+    backdate_reason = forms.CharField(
+        label="Reason for Backdated Entry (required if Backdated)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Entering verified historical welfare slip"}),
     )
 
     def __init__(self, *args, claim=None, **kwargs):

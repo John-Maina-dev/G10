@@ -169,11 +169,12 @@ class AuditDeletionRecordAdmin(admin.ModelAdmin):
         "entries_deleted_count",
         "scope_type",
         "module_filter",
+        "target_user_email",
         "ip_address",
         "exported_before_delete",
     )
     list_filter = ("scope_type", "module_filter", "exported_before_delete", "deleted_at")
-    search_fields = ("deleted_by_email", "reason", "deleted_sequence_summary", "ip_address")
+    search_fields = ("deleted_by_email", "target_user_email", "reason", "deleted_sequence_summary", "ip_address")
     readonly_fields = (
         "deleted_by",
         "deleted_by_email",
@@ -185,6 +186,8 @@ class AuditDeletionRecordAdmin(admin.ModelAdmin):
         "date_from",
         "date_to",
         "module_filter",
+        "target_user",
+        "target_user_email",
         "search_filter",
         "deleted_sequence_summary",
         "exported_before_delete",

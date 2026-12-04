@@ -13,6 +13,7 @@ from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
 
 from contributions.models import LedgerEntryType, MemberLedgerEntry, PaymentMethod
+from core.constants import RecordSource
 from finance.accounting import post_journal_entry, seed_chart_of_accounts
 from finance.accounting_models import GLAccountCode
 from finance.models import FinePayment
@@ -52,6 +53,9 @@ def auto_seed_chart_of_accounts(sender, **kwargs):
 def post_member_ledger_entry_to_gl(sender, instance: MemberLedgerEntry, created: bool, **kwargs):
     """Automatically post double-entry GL journals for member ledger transactions."""
     if not created or instance.amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
+        # Data Migration importer posts exact historical/opening-balance GL journals and tracks them for rollback.
         return
 
     et = instance.entry_type
@@ -156,6 +160,7 @@ def post_member_ledger_entry_to_gl(sender, instance: MemberLedgerEntry, created:
         source_key=f"member_ledger:{instance.pk}",
         reference_code=ref,
         posted_by=instance.recorded_by,
+        data_source=getattr(instance, "data_source", RecordSource.LIVE),
     )
 
 
@@ -168,6 +173,8 @@ def post_member_ledger_entry_to_gl(sender, instance: MemberLedgerEntry, created:
 def post_loan_repayment_to_gl(sender, instance: LoanRepayment, created: bool, **kwargs):
     """Post exact Principal, Interest Income, and Penalty Income double-entry split on every loan repayment."""
     if not created or instance.total_amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
         return
 
     # Determine Debit account based on constitutional repayment source
@@ -238,6 +245,7 @@ def post_loan_repayment_to_gl(sender, instance: LoanRepayment, created: bool, **
         source_key=f"loan_repayment:{instance.pk}",
         reference_code=instance.receipt_number,
         posted_by=instance.recorded_by,
+        data_source=getattr(instance, "data_source", RecordSource.LIVE),
     )
 
 
@@ -250,6 +258,8 @@ def post_loan_repayment_to_gl(sender, instance: LoanRepayment, created: bool, **
 def post_fine_payment_to_gl(sender, instance: FinePayment, created: bool, **kwargs):
     """Post Treasurer fine collection as DR Main Bank / CR Penalty & Fine Income."""
     if not created or instance.amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
         return
     debit_code = (
         GLAccountCode.MPESA_CLEARING
@@ -270,6 +280,7 @@ def post_fine_payment_to_gl(sender, instance: FinePayment, created: bool, **kwar
         source_key=f"fine_payment:{instance.pk}",
         reference_code=instance.receipt_number,
         posted_by=instance.collected_by,
+        data_source=getattr(instance, "data_source", RecordSource.LIVE),
     )
 
 
@@ -282,6 +293,8 @@ def post_fine_payment_to_gl(sender, instance: FinePayment, created: bool, **kwar
 def post_project_transfer_to_gl(sender, instance: MainToProjectTransfer, created: bool, **kwargs):
     """Post Main-to-Project bank transfer as DR Project Bank Account / CR Main I&M Bank."""
     if not created or instance.status != TransferStatus.EXECUTED or instance.amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
         return
     _safe_post(
         entry_date=instance.transfer_date,
@@ -304,6 +317,8 @@ def post_project_transfer_to_gl(sender, instance: MainToProjectTransfer, created
 def post_project_cashflow_to_gl(sender, instance: ProjectCashflow, created: bool, **kwargs):
     """Post Investment Project income & operating expenses against `1020 Project Bank Account`."""
     if not created or instance.amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
         return
     if instance.entry_type == ProjectCashflowType.INCOME:
         lines = [
@@ -330,6 +345,8 @@ def post_project_cashflow_to_gl(sender, instance: ProjectCashflow, created: bool
 def post_profit_distribution_to_gl(sender, instance: ProfitDistribution, created: bool, **kwargs):
     """Post Investment Project profit distribution batch as DR Distributions Paid / CR Project Bank."""
     if not created or instance.total_amount <= ZERO:
+        return
+    if getattr(instance, "data_source", RecordSource.LIVE) == RecordSource.IMPORTED:
         return
     _safe_post(
         entry_date=instance.distribution_date,

@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contributions.models import ContributionReceipt, MemberLedgerEntry, PaymentMethod
-from core.constants import ConstitutionKey
+from core.constants import ConstitutionKey, RecordSource
 from core.models import check_two_thirds_majority, minimum_two_thirds_votes
 from loans.models import LoanApplication, LoanRepayment
 from members.models import Member
@@ -145,6 +145,14 @@ class Fine(models.Model):
         related_name="fine_charge_record",
     )
     paid_at = models.DateTimeField(null=True, blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -215,6 +223,14 @@ class FinePayment(models.Model):
         related_name="fine_payment_record",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -601,6 +617,13 @@ class DividendCycle(models.Model):
     )
     payout_reference = models.CharField(max_length=100, blank=True)
     payout_notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

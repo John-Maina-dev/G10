@@ -657,4 +657,173 @@ class AccountApprovalLogDeletionTests(TestCase):
         self.assertEqual(denied.status_code, 403)
         self.assertEqual(AccountApprovalLog.objects.filter(user=self.target).count(), 4)
 
+    def test_global_approval_log_screen_date_range_per_user_export_auditor_setting_and_permanent_history(self):
+        from datetime import datetime, timedelta
+        from django.core.exceptions import PermissionDenied
+        from django.utils import timezone as dj_tz
+        from accounts.models import AccountApprovalAction, AccountApprovalLog
+        from core.models import AuditDeletionRecord
+
+        # Default setting check
+        cfg = SystemSetting.get_solo()
+        self.assertTrue(cfg.allow_approval_log_deletion)
+
+        # Add a second target user and backdate log1/log2 to an earlier month for date-range test
+        other_user = User.objects.create_user(
+            email="trail.other@g10.or.ke",
+            phone_number="0707911099",
+            password="OtherPass123!",
+            first_name="Other",
+            last_name="Person",
+            role=UserRole.MEMBER,
+            account_status=AccountStatus.PENDING,
+        )
+        other_log = AccountApprovalLog.objects.create(
+            user=other_user,
+            action=AccountApprovalAction.REGISTERED,
+            from_status="",
+            to_status=AccountStatus.PENDING,
+            reason="Self registered for date-range test",
+        )
+        old_dt = dj_tz.make_aware(datetime(2025, 6, 15, 10, 0, 0))
+        AccountApprovalLog.objects.filter(pk__in=[self.log1.pk, self.log2.pk]).update(created_at=old_dt)
+
+        screen_url = reverse("accounts:approval_log_list")
+        export_url = reverse("accounts:approval_log_export")
+        delete_url = reverse("accounts:approval_log_delete")
+
+        # 1. Auditor CAN view global screen, Deletion History tab, and export CSV/Excel — CANNOT delete (403)
+        aud = Client()
+        aud.force_login(self.auditor)
+        aud_list = aud.get(screen_url)
+        self.assertEqual(aud_list.status_code, 200)
+        self.assertContains(aud_list, self.target.email)
+        self.assertNotContains(aud_list, "Delete Selected")
+        self.assertNotContains(aud_list, "btn-single-delete-approval")
+        self.assertEqual(aud.get(f"{screen_url}?tab=deletions").status_code, 200)
+        self.assertEqual(aud.get(f"{export_url}?format=csv").status_code, 200)
+        self.assertEqual(aud.get(f"{export_url}?format=xlsx").status_code, 200)
+        self.assertEqual(
+            aud.post(
+                delete_url,
+                {
+                    "scope": "single",
+                    "log_id": self.log1.pk,
+                    "admin_password": self.password,
+                    "reason": "Auditor attempting delete",
+                },
+            ).status_code,
+            403,
+        )
+        # Non-audit roles (Member / Treasurer) cannot even view the screen
+        member_c = Client()
+        member_c.force_login(self.target)
+        self.assertEqual(member_c.get(screen_url).status_code, 403)
+
+        # 2. System Admin exports to CSV & Excel first, then deletes date-range (2025-06-01 -> 2025-06-30)
+        admin_c = Client()
+        admin_c.force_login(self.admin)
+        admin_page = admin_c.get(screen_url)
+        self.assertEqual(admin_page.status_code, 200)
+        self.assertContains(admin_page, "Delete Selected")
+        self.assertContains(admin_page, "Export CSV")
+        self.assertContains(admin_page, "Export Excel")
+
+        csv_resp = admin_c.get(f"{export_url}?format=csv&date_from=2025-06-01&date_to=2025-06-30")
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp["Content-Type"])
+        xlsx_resp = admin_c.get(f"{export_url}?format=xlsx&date_from=2025-06-01&date_to=2025-06-30")
+        self.assertEqual(xlsx_resp.status_code, 200)
+        self.assertTrue(xlsx_resp.content.startswith(b"PK"))
+
+        # Confirm unfiltered mass-delete without filter/user is safely rejected
+        unfiltered = admin_c.post(
+            delete_url,
+            {
+                "scope": "filtered",
+                "admin_password": self.password,
+                "reason": "Should fail with no filters",
+            },
+            follow=True,
+        )
+        self.assertContains(unfiltered, "Apply at least one filter")
+
+        # Delete strictly the June 2025 date range
+        range_del = admin_c.post(
+            delete_url,
+            {
+                "scope": "date_range",
+                "date_from": "2025-06-01",
+                "date_to": "2025-06-30",
+                "exported_before_delete": "1",
+                "admin_password": self.password,
+                "reason": "Purging June 2025 onboarding trail after CSV/Excel export",
+            },
+            follow=True,
+        )
+        self.assertEqual(range_del.status_code, 200)
+        self.assertFalse(AccountApprovalLog.objects.filter(pk__in=[self.log1.pk, self.log2.pk]).exists())
+        self.assertTrue(AccountApprovalLog.objects.filter(pk=self.log3.pk).exists())
+        self.assertTrue(AccountApprovalLog.objects.filter(pk=other_log.pk).exists())
+
+        rec = AuditDeletionRecord.objects.filter(
+            module_filter="ACCOUNT_APPROVAL_LOG",
+            exported_before_delete=True,
+        ).first()
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec.deleted_by_email, self.admin.email)
+        self.assertEqual(rec.entries_deleted_count, 2)
+        self.assertEqual(str(rec.date_from), "2025-06-01")
+        self.assertEqual(str(rec.date_to), "2025-06-30")
+        self.assertEqual(rec.target_user_id, self.target.pk)
+        self.assertEqual(rec.target_user_email, self.target.email)
+
+        # Deletion History tab displays the permanent record & has NO delete buttons; ORM delete raises PermissionDenied
+        hist_tab = admin_c.get(f"{screen_url}?tab=deletions")
+        self.assertEqual(hist_tab.status_code, 200)
+        self.assertContains(hist_tab, self.target.email)
+        self.assertContains(hist_tab, "Purging June 2025 onboarding trail after CSV/Excel export")
+        with self.assertRaises(PermissionDenied):
+            rec.delete()
+        with self.assertRaises(PermissionDenied):
+            AuditDeletionRecord.objects.all().delete()
+
+        # 3. Delete all remaining entries for a specific user (`other_user`)
+        per_user = admin_c.post(
+            delete_url,
+            {
+                "scope": "all",
+                "user": other_user.pk,
+                "admin_password": self.password,
+                "reason": "Clearing all trail entries for specific applicant",
+            },
+            follow=True,
+        )
+        self.assertEqual(per_user.status_code, 200)
+        self.assertEqual(AccountApprovalLog.objects.filter(user=other_user).count(), 0)
+        self.assertTrue(
+            AuditDeletionRecord.objects.filter(
+                target_user=other_user,
+                target_user_email=other_user.email,
+                entries_deleted_count=1,
+            ).exists()
+        )
+
+        # 4. Dedicated setting `allow_approval_log_deletion = False` blocks deletion even when `allow_audit_log_deletion = True`
+        cfg.allow_approval_log_deletion = False
+        cfg.allow_audit_log_deletion = True
+        cfg.save(update_fields=["allow_approval_log_deletion", "allow_audit_log_deletion"])
+
+        blocked_resp = admin_c.post(
+            delete_url,
+            {
+                "scope": "single",
+                "log_id": self.log3.pk,
+                "admin_password": self.password,
+                "reason": "Blocked by Allow deletion of approval and status logs toggle",
+            },
+        )
+        self.assertEqual(blocked_resp.status_code, 403)
+        self.assertTrue(AccountApprovalLog.objects.filter(pk=self.log3.pk).exists())
+
 

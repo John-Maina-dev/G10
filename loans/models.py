@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contributions.models import MemberLedgerEntry, PaymentMethod
+from core.constants import RecordSource
 from core.validators import validate_safe_document_upload
 from members.models import Member
 
@@ -264,6 +265,40 @@ class LoanApplication(models.Model):
         null=True,
         blank=True,
         related_name="created_loans",
+    )
+    # Data Migration & Legacy Terms metadata
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    is_legacy_terms = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="True if this imported loan carries historic rate/term/instalment rules rather than current settings.",
+    )
+    legacy_installment_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional fixed historic monthly instalment amount preserved from paper/Excel records.",
+    )
+    opening_principal_balance = models.DecimalField(
+        max_digits=14, decimal_places=2, default=ZERO
+    )
+    opening_interest_balance = models.DecimalField(
+        max_digits=14, decimal_places=2, default=ZERO
+    )
+    opening_penalty_balance = models.DecimalField(
+        max_digits=14, decimal_places=2, default=ZERO
+    )
+    collateral_note = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Summary note of historic collateral / logbook / title deed imported during migration.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -743,6 +778,14 @@ class LoanRepayment(models.Model):
         related_name="recorded_loan_repayments",
     )
     notes = models.TextField(blank=True)
+    data_source = models.CharField(
+        max_length=15,
+        choices=RecordSource.choices,
+        default=RecordSource.LIVE,
+        db_index=True,
+    )
+    import_batch_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    backdate_reason = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

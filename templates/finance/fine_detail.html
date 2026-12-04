@@ -25,7 +25,10 @@
             <div class="card-body">
                 <dl class="row small mb-0 gy-2">
                     <dt class="col-4 text-muted">Status</dt>
-                    <dd class="col-8 mb-0"><span class="badge text-bg-{{ fine.status_badge_class }}">{{ fine.get_status_display }}</span></dd>
+                    <dd class="col-8 mb-0">
+                        <span class="badge text-bg-{{ fine.status_badge_class }}">{{ fine.get_status_display }}</span>
+                        {% if fine.data_source == 'IMPORTED' %}<span class="badge text-bg-info text-dark ms-1">Imported</span>{% elif fine.data_source == 'BACKDATED' %}<span class="badge text-bg-warning text-dark ms-1">Backdated</span>{% endif %}
+                    </dd>
 
                     <dt class="col-4 text-muted">Fine Amount</dt>
                     <dd class="col-8 mb-0 g10-money fw-bold">{{ CURRENCY_SYMBOL }} {{ fine.amount|floatformat:2|intcomma }}</dd>

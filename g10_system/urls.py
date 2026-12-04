@@ -45,6 +45,7 @@ urlpatterns = [
     ),
     path("reset/done/", G10PasswordResetCompleteView.as_view(), name="password_reset_complete"),
     path("settings/", include("core.system_settings_urls")),
+    path("migration/", include("data_migration.urls")),
     path("mpesa/", include("mpesa.urls")),
     path("accounts/", include("accounts.urls")),
     path("members/", include("members.urls")),

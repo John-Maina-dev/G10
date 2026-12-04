@@ -20,6 +20,8 @@
                     <span class="badge text-bg-{{ member.status_badge_class }}">
                         {{ member.get_status_display }}
                     </span>
+                    {% if member.data_source == 'IMPORTED' %}<span class="badge text-bg-info text-dark">Imported</span>{% elif member.data_source == 'BACKDATED' %}<span class="badge text-bg-warning text-dark">Backdated</span>{% endif %}
+                    {% if member.is_personal_data_purged %}<span class="badge text-bg-secondary"><i class="bi bi-eraser-fill me-1"></i>Personal Data Purged</span>{% endif %}
                 </div>
                 <div class="text-muted small">
                     <strong>{{ member.member_number }}</strong> &bull;
@@ -57,15 +59,20 @@
                 <i class="bi bi-patch-check me-1"></i>Certificate
             </a>
             {% endif %}
-            {% if can_manage_members %}
+            {% if can_manage_members and not member.is_personal_data_purged %}
             <a href="{% url 'members:update' member.pk %}" class="btn btn-g10 btn-sm">
                 <i class="bi bi-pencil me-1"></i>Edit Member
             </a>
             {% endif %}
             {% if can_delete_members %}
-            <a href="#memberDangerZone" class="btn btn-outline-danger btn-sm">
-                <i class="bi bi-trash me-1"></i>{% if member.status == 'ARCHIVED' %}Restore{% else %}Delete / Archive{% endif %}
+            <a href="{% url 'members:deletion_history' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-clock-history me-1"></i>Deletion History
             </a>
+            {% if not member.is_personal_data_purged %}
+            <a href="#memberDangerZone" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-trash me-1"></i>{% if member.status == 'ARCHIVED' %}Restore / Purge{% else %}Delete / Archive{% endif %}
+            </a>
+            {% endif %}
             {% endif %}
         </div>
     </div>
@@ -90,7 +97,9 @@
 
                     <dt class="col-5 col-sm-4 text-muted">National ID</dt>
                     <dd class="col-7 col-sm-8 mb-0">
-                        {% if can_view_id_number %}
+                        {% if member.is_personal_data_purged %}
+                        <span class="text-muted"><i class="bi bi-eraser me-1"></i>Purged (personal data removed)</span>
+                        {% elif can_view_id_number %}
                         <code>{{ displayed_id_number }}</code>
                         {% else %}
                         <span class="text-muted">
@@ -101,10 +110,10 @@
                     </dd>
 
                     <dt class="col-5 col-sm-4 text-muted">Phone Number</dt>
-                    <dd class="col-7 col-sm-8 mb-0">{{ member.phone }}</dd>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.phone|default:"Purged" }}</dd>
 
                     <dt class="col-5 col-sm-4 text-muted">Email Address</dt>
-                    <dd class="col-7 col-sm-8 mb-0">{{ member.email }}</dd>
+                    <dd class="col-7 col-sm-8 mb-0">{{ member.email|default:"Purged" }}</dd>
 
                     <dt class="col-5 col-sm-4 text-muted">Date Joined</dt>
                     <dd class="col-7 col-sm-8 mb-0">{{ member.date_joined|date:"d F Y" }}</dd>
@@ -169,7 +178,7 @@
             </h3>
             <span class="badge text-bg-warning bg-opacity-25 text-dark">Secretary &amp; Member Only</span>
         </div>
-        {% if can_manage_next_of_kin %}
+        {% if can_manage_next_of_kin and not member.is_personal_data_purged %}
         <a href="{% url 'members:nok_create' member.pk %}" class="btn btn-g10 btn-sm">
             <i class="bi bi-plus-lg me-1"></i>Add Next of Kin
         </a>
@@ -254,21 +263,46 @@
 </div>
 
 {% if can_delete_members %}
-<!-- Super Admin / System Admin Member Deletion & Archiving Control -->
+<!-- Super Admin / System Admin Member Deletion, Archiving & Personal Data Purge Control -->
 <div class="card g10-card border-danger border-opacity-50 mt-4" id="memberDangerZone">
     <div class="card-header py-3 bg-danger bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h3 class="h6 fw-bold mb-0 text-danger">
             <i class="bi bi-person-x-fill me-2"></i>Delete or Archive Member Record
         </h3>
-        <span class="badge text-bg-danger">Super Admin / System Admin Only</span>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'members:deletion_history' %}" class="btn btn-outline-danger btn-sm py-0">Deletion History</a>
+            <span class="badge text-bg-danger">System Admin Only</span>
+        </div>
     </div>
     <div class="card-body small">
+        {% if member.is_personal_data_purged %}
+        <div class="alert alert-secondary py-2 mb-0">
+            <i class="bi bi-eraser-fill me-1"></i>
+            <strong>Personal Data Purged</strong> on {{ member.purged_at|date:"d M Y, H:i" }}.
+            All personal details (name, ID number, phone, email, photo, signature, Next of Kin) have been permanently erased,
+            while every financial ledger line, receipt, loan, fine and contribution remains intact for accurate group totals.
+        </div>
+        {% else %}
+
+        {% if member_blockers %}
+        <div class="alert alert-danger py-2 mb-3" id="memberDeletionBlockers">
+            <div class="fw-bold mb-1">
+                <i class="bi bi-octagon-fill me-1"></i>Deletion &amp; Personal-Data Purge Blocked — Resolve or Reassign First:
+            </div>
+            <ul class="mb-0 ps-3">
+                {% for blk in member_blockers %}
+                <li><strong>{{ blk.label }}:</strong> {{ blk.detail }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
         {% if member.status == 'ARCHIVED' %}
         <div class="alert alert-dark py-2 mb-3">
             This member record is currently <strong>Archived</strong>. It is hidden from the active member
             directory and excluded from active constitutional counts while all financial and governance records remain preserved.
         </div>
-        <form method="post" action="{% url 'members:restore' member.pk %}" class="row g-2 align-items-end">
+        <form method="post" action="{% url 'members:restore' member.pk %}" class="row g-2 align-items-end mb-4">
             {% csrf_token %}
             <div class="col-12 col-md-6">
                 <label for="id_restore_member_reason" class="form-label fw-semibold mb-1">Restoration Note (optional)</label>
@@ -290,73 +324,150 @@
                 </button>
             </div>
         </form>
-        {% elif member_history and not member_history.can_hard_delete %}
+        {% endif %}
+
+        {% if member_history and member_history.has_blocking_history %}
         <div class="alert alert-warning py-2 mb-3">
-            <strong>Permanent deletion blocked:</strong> This member has protected financial or constitutional records
-            (<em>{{ member_history.summary }}</em>). To safeguard ledger balances and audit compliance, permanent
-            hard-deletion is not allowed. You may <strong>Archive</strong> this member instead (hides from active directory,
-            preserves 100% of records, restorable anytime).
+            <strong>Permanent deletion blocked:</strong> This member has financial or group records
+            (<em>{{ member_history.summary }}</em>). Cascade deletion is never allowed because it would break group shares, loans and receipt totals.
+            Choose one of the safe options below:
         </div>
-        <form method="post" action="{% url 'members:archive' member.pk %}" class="row g-3">
-            {% csrf_token %}
-            <div class="col-12 col-md-6">
-                <label for="id_archive_member_reason" class="form-label fw-semibold mb-1">Reason for Archiving (required)</label>
-                <input type="text" id="id_archive_member_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Exited member — preserving historical financial ledger">
-            </div>
-            <div class="col-12 col-md-6">
-                <label for="id_archive_member_pwd" class="form-label fw-semibold mb-1">Re-enter Super Admin Password (required)</label>
-                <input type="password" id="id_archive_member_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
-            </div>
-            {% if member.user and member.user_id != user.pk %}
-            <div class="col-12">
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="archive_linked_user" value="1" id="id_archive_linked_user" checked>
-                    <label class="form-check-label" for="id_archive_linked_user">
-                        Also archive linked login account (<code>{{ member.user.email }}</code>) to disable login immediately
-                    </label>
+
+        <div class="row g-4">
+            <!-- Option (a): Archive (Default) -->
+            {% if member.status != 'ARCHIVED' %}
+            <div class="col-12 col-lg-6">
+                <div class="border rounded p-3 h-100">
+                    <h4 class="h6 fw-bold mb-1">Option A (Default): Archive Member</h4>
+                    <p class="text-muted mb-3">Hides the member from active lists, blocks login, and keeps 100% of records (restorable anytime).</p>
+                    <form method="post" action="{% url 'members:archive' member.pk %}" class="row g-2">
+                        {% csrf_token %}
+                        <div class="col-12">
+                            <label for="id_archive_member_reason" class="form-label fw-semibold mb-1">Reason for Archiving (required)</label>
+                            <input type="text" id="id_archive_member_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Exited member — preserving historical financial ledger">
+                        </div>
+                        <div class="col-12">
+                            <label for="id_archive_member_pwd" class="form-label fw-semibold mb-1">Re-enter System Admin Password (required)</label>
+                            <input type="password" id="id_archive_member_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
+                        </div>
+                        {% if member.user and member.user_id != user.pk %}
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="archive_linked_user" value="1" id="id_archive_linked_user" checked>
+                                <label class="form-check-label" for="id_archive_linked_user">
+                                    Also archive linked login account (<code>{{ member.user.email }}</code>)
+                                </label>
+                            </div>
+                        </div>
+                        {% endif %}
+                        <div class="col-12 pt-1">
+                            <button type="submit" class="btn btn-dark btn-sm">
+                                <i class="bi bi-archive me-1"></i>Archive Member (Preserve Financial &amp; Statutory History)
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
             {% endif %}
-            <div class="col-12">
-                <button type="submit" class="btn btn-dark btn-sm">
-                    <i class="bi bi-archive me-1"></i>Archive Member (Preserve Financial &amp; Statutory History)
-                </button>
+
+            <!-- Option (b): Purge Personal Data -->
+            <div class="col-12 {% if member.status != 'ARCHIVED' %}col-lg-6{% endif %}">
+                <div class="border border-danger border-opacity-50 rounded p-3 h-100">
+                    <h4 class="h6 fw-bold text-danger mb-1">Option B: Purge Personal Data (Irreversible)</h4>
+                    <p class="text-muted mb-2">
+                        Replaces name with <code>Deleted member {{ member.member_number }}</code> and erases ID number, phone, email, photo, signature &amp; Next of Kin, while keeping every receipt, ledger line, loan and contribution intact.
+                    </p>
+
+                    <!-- Mandatory Full Statement Export (PDF & Excel) -->
+                    <div class="p-2 rounded border bg-light mb-3">
+                        <div class="fw-semibold mb-1">Step 1: Export Full Statement (Both PDF &amp; Excel Required First)</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{% url 'reports:member_statement' member.pk %}?export=pdf&amp;full=1"
+                               target="_blank"
+                               class="btn btn-sm {% if statement_export.pdf_ok %}btn-success{% else %}btn-outline-danger{% endif %}">
+                                <i class="bi bi-file-pdf me-1"></i>Export Full PDF
+                                {% if statement_export.pdf_ok %}<i class="bi bi-check-circle-fill ms-1"></i>{% endif %}
+                            </a>
+                            <a href="{% url 'reports:member_statement' member.pk %}?export=xlsx&amp;full=1"
+                               target="_blank"
+                               class="btn btn-sm {% if statement_export.xlsx_ok %}btn-success{% else %}btn-outline-success{% endif %}">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Export Full Excel
+                                {% if statement_export.xlsx_ok %}<i class="bi bi-check-circle-fill ms-1"></i>{% endif %}
+                            </a>
+                        </div>
+                        <div class="text-muted mt-1" style="font-size: 0.78rem;">
+                            Reload this page after downloading both exports to unlock purge confirmation.
+                        </div>
+                    </div>
+
+                    <form method="post" action="{% url 'members:purge' member.pk %}" class="row g-2">
+                        {% csrf_token %}
+                        <div class="col-12">
+                            <label for="id_purge_confirm_num" class="form-label fw-semibold mb-1">
+                                Step 2: Type Member Number (<code>{{ member.member_number }}</code>) to Confirm
+                            </label>
+                            <input type="text" id="id_purge_confirm_num" name="confirm_member_number" class="form-control form-control-sm" required placeholder="{{ member.member_number }}">
+                        </div>
+                        <div class="col-12">
+                            <label for="id_purge_reason" class="form-label fw-semibold mb-1">Reason for Personal Data Purge (required)</label>
+                            <input type="text" id="id_purge_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Data-protection erasure after settled exit">
+                        </div>
+                        <div class="col-12">
+                            <label for="id_purge_pwd" class="form-label fw-semibold mb-1">Re-enter System Admin Password (required)</label>
+                            <input type="password" id="id_purge_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
+                        </div>
+                        <div class="col-12 pt-1">
+                            <button type="submit"
+                                    class="btn btn-danger btn-sm fw-semibold"
+                                    {% if member_blockers or not statement_export.both_ok %}disabled title="Export full PDF & Excel statements and clear all blockers first"{% endif %}
+                                    data-g10-confirm="Permanently purge personal details for {{ member.member_number }} ({{ member.full_name }})? Financial records will stay as Deleted member {{ member.member_number }}. This cannot be undone.">
+                                <i class="bi bi-eraser-fill me-1"></i>Purge Personal Data Permanently
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
-        </form>
+        </div>
+
         {% else %}
         <div class="alert alert-info py-2 mb-3">
-            No financial transactions or protected statutory records were found for this member.
-            You may <strong>permanently delete</strong> this member record (or archive it if you prefer to keep a historical stub).
+            No financial transactions or protected group records were found for this member.
+            You may <strong>permanently delete</strong> this member record (together with their Next of Kin and linked login account), or archive it instead.
         </div>
         <div class="row g-4">
             <div class="col-12 col-lg-7">
                 <form method="post" action="{% url 'members:delete' member.pk %}" class="row g-2">
                     {% csrf_token %}
+                    <input type="hidden" name="also_delete_user_submitted" value="1">
                     <div class="col-12">
                         <label for="id_delete_member_reason" class="form-label fw-semibold mb-1">Reason for Permanent Deletion (required)</label>
                         <input type="text" id="id_delete_member_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Duplicate member profile created in error">
                     </div>
                     <div class="col-12">
-                        <label for="id_delete_member_pwd" class="form-label fw-semibold mb-1">Re-enter Super Admin Password (required)</label>
+                        <label for="id_delete_member_pwd" class="form-label fw-semibold mb-1">Re-enter System Admin Password (required)</label>
                         <input type="password" id="id_delete_member_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
                     </div>
                     {% if member.user and member.user_id != user.pk %}
                     <div class="col-12">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="also_delete_user" value="1" id="id_also_delete_user">
+                            <input class="form-check-input" type="checkbox" name="also_delete_user" value="1" id="id_also_delete_user" checked>
                             <label class="form-check-label" for="id_also_delete_user">
-                                Also permanently delete linked login account (<code>{{ member.user.email }}</code>) if it has no officer history
+                                Also permanently delete linked login account (<code>{{ member.user.email }}</code>)
                             </label>
                         </div>
                     </div>
                     {% endif %}
                     <div class="col-12 pt-1">
-                        <button type="submit" class="btn btn-danger btn-sm fw-semibold" data-g10-confirm="Permanently delete member {{ member.member_number }} ({{ member.full_name }})? This action cannot be undone.">
+                        <button type="submit"
+                                class="btn btn-danger btn-sm fw-semibold"
+                                {% if member_blockers %}disabled title="Resolve all blockers above before deleting"{% endif %}
+                                data-g10-confirm="Permanently delete member {{ member.member_number }} ({{ member.full_name }})? This action cannot be undone.">
                             <i class="bi bi-trash-fill me-1"></i>Delete Member Permanently
                         </button>
                     </div>
                 </form>
             </div>
+            {% if member.status != 'ARCHIVED' %}
             <div class="col-12 col-lg-5 border-start-lg">
                 <form method="post" action="{% url 'members:archive' member.pk %}" class="row g-2">
                     {% csrf_token %}
@@ -365,7 +476,7 @@
                         <input type="text" id="id_alt_archive_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Keeping inactive record archived">
                     </div>
                     <div class="col-12">
-                        <label for="id_alt_archive_pwd" class="form-label fw-semibold mb-1">Super Admin Password (required)</label>
+                        <label for="id_alt_archive_pwd" class="form-label fw-semibold mb-1">System Admin Password (required)</label>
                         <input type="password" id="id_alt_archive_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
                     </div>
                     <div class="col-12 pt-1">
@@ -375,7 +486,9 @@
                     </div>
                 </form>
             </div>
+            {% endif %}
         </div>
+        {% endif %}
         {% endif %}
     </div>
 </div>

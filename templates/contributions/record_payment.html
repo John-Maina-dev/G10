@@ -128,6 +128,33 @@
                             <label for="{{ form.notes.id_for_label }}" class="form-label small fw-medium">Notes</label>
                             {{ form.notes }}
                         </div>
+
+                        <div class="col-12">
+                            <div class="border rounded p-3 bg-light">
+                                <div class="form-check mb-2">
+                                    {{ form.is_backdated }}
+                                    <label for="{{ form.is_backdated.id_for_label }}" class="form-check-label small fw-semibold">
+                                        {{ form.is_backdated.label }}
+                                    </label>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-5">
+                                        <label for="{{ form.original_receipt_number.id_for_label }}" class="form-label small fw-medium mb-1">
+                                            {{ form.original_receipt_number.label }}
+                                        </label>
+                                        {{ form.original_receipt_number }}
+                                        {% for err in form.original_receipt_number.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                    </div>
+                                    <div class="col-12 col-md-7">
+                                        <label for="{{ form.backdate_reason.id_for_label }}" class="form-label small fw-medium mb-1">
+                                            {{ form.backdate_reason.label }}
+                                        </label>
+                                        {{ form.backdate_reason }}
+                                        {% for err in form.backdate_reason.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">

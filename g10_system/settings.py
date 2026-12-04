@@ -79,6 +79,7 @@ LOCAL_APPS = [
     "governance.apps.GovernanceConfig",
     "reports.apps.ReportsConfig",
     "mpesa.apps.MpesaConfig",
+    "data_migration.apps.DataMigrationConfig",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + LOCAL_APPS

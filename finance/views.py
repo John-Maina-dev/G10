@@ -219,6 +219,9 @@ class FineCollectView(RolePermissionRequiredMixin, FormView):
                 payment_method=data["payment_method"],
                 payment_reference=data["payment_reference"],
                 notes=data["notes"],
+                custom_receipt_number=data.get("original_receipt_number", ""),
+                is_backdated=bool(data.get("is_backdated")),
+                backdate_reason=data.get("backdate_reason", ""),
             )
         except ValidationError as exc:
             if hasattr(exc, "message_dict"):

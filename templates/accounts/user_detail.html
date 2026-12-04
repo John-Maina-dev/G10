@@ -355,21 +355,53 @@
             <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Account Approval &amp; Status Audit Trail</h3>
             <span class="badge text-bg-light border text-dark">{{ approval_history|length }}</span>
         </div>
-        {% if approval_history %}
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{% url 'accounts:approval_log_list' %}?user={{ target_user.pk }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Full Log Screen
+            </a>
+            {% if approval_history %}
+            <a href="{% url 'accounts:approval_log_export' %}?format=csv&user={{ target_user.pk }}&date_from={{ trail_date_from|urlencode }}&date_to={{ trail_date_to|urlencode }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-filetype-csv me-1"></i>Export CSV
+            </a>
+            <a href="{% url 'accounts:approval_log_export' %}?format=xlsx&user={{ target_user.pk }}&date_from={{ trail_date_from|urlencode }}&date_to={{ trail_date_to|urlencode }}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+            </a>
             {% if can_delete_approval_trail %}
             <button type="button" class="btn btn-outline-danger btn-sm" id="btnDeleteSelectedApprovalLogs" disabled>
                 <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedApprovalLogsCount">0</span>)
             </button>
+            <button type="button" class="btn btn-outline-danger btn-sm" id="btnDeleteDateRangeApprovalLogs">
+                <i class="bi bi-calendar-range me-1"></i>Delete Date Range
+            </button>
             <button type="button" class="btn btn-danger btn-sm" id="btnClearAllApprovalLogs" data-total-count="{{ approval_history|length }}">
                 <i class="bi bi-trash-fill me-1"></i>Clear All Trail ({{ approval_history|length }})
             </button>
-            {% elif not allow_audit_log_deletion %}
-            <span class="badge text-bg-secondary">Audit trail deletion disabled in System Settings</span>
+            {% elif not allow_approval_log_deletion or not allow_audit_log_deletion %}
+            <span class="badge text-bg-secondary">Approval log deletion disabled in System Settings</span>
+            {% endif %}
             {% endif %}
         </div>
-        {% endif %}
     </div>
+    {% if trail_total_count %}
+    <div class="card-body py-2 border-bottom bg-light">
+        <form method="get" class="row g-2 align-items-end small">
+            <div class="col-6 col-md-3">
+                <label for="id_trail_from" class="form-label mb-1">From Date</label>
+                <input type="date" name="date_from" id="id_trail_from" value="{{ trail_date_from }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="id_trail_to" class="form-label mb-1">To Date</label>
+                <input type="date" name="date_to" id="id_trail_to" value="{{ trail_date_to }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-auto d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Filter Dates</button>
+                {% if trail_date_from or trail_date_to %}
+                <a href="{% url 'accounts:user_detail' target_user.pk %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+    {% endif %}
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 small">
             <thead>
@@ -457,6 +489,39 @@
                         <strong>{{ target_user.display_name }}</strong>'s Account Approval &amp; Status Audit Trail.
                         This action cannot be undone and will be logged in the permanent Audit Deletion History.
                     </div>
+                    <div id="delApprovalRangeBox" class="row g-2 border rounded p-2 mb-3 bg-light" style="display: none;">
+                        <div class="col-6">
+                            <label for="id_del_trail_from" class="form-label mb-1">From Date</label>
+                            <input type="date" name="date_from" id="id_del_trail_from" value="{{ trail_date_from }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6">
+                            <label for="id_del_trail_to" class="form-label mb-1">To Date</label>
+                            <input type="date" name="date_to" id="id_del_trail_to" value="{{ trail_date_to }}" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                    <div class="p-2 rounded border bg-light mb-3">
+                        <div class="fw-semibold mb-1"><i class="bi bi-download me-1"></i>Export to Excel/CSV first</div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <a class="btn btn-outline-primary btn-sm"
+                               target="_blank"
+                               href="{% url 'accounts:approval_log_export' %}?format=csv&user={{ target_user.pk }}&date_from={{ trail_date_from|urlencode }}&date_to={{ trail_date_to|urlencode }}"
+                               onclick="document.getElementById('id_del_trail_exported').checked = true;">
+                                <i class="bi bi-filetype-csv me-1"></i>Export to CSV first
+                            </a>
+                            <a class="btn btn-outline-success btn-sm"
+                               target="_blank"
+                               href="{% url 'accounts:approval_log_export' %}?format=xlsx&user={{ target_user.pk }}&date_from={{ trail_date_from|urlencode }}&date_to={{ trail_date_to|urlencode }}"
+                               onclick="document.getElementById('id_del_trail_exported').checked = true;">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Export to Excel first
+                            </a>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="exported_before_delete" value="1" id="id_del_trail_exported">
+                            <label class="form-check-label" for="id_del_trail_exported">
+                                I have exported / backed up this trail before deleting
+                            </label>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label for="id_del_approval_reason" class="form-label fw-semibold">Reason for Deletion (required)</label>
                         <textarea name="reason" id="id_del_approval_reason" rows="2" class="form-control form-control-sm" required minlength="5"
@@ -515,11 +580,13 @@
         const selectAllCb = document.getElementById("selectAllApprovalLogs");
         const rowCbs = Array.from(document.querySelectorAll(".approval-log-cb"));
         const btnDelSelected = document.getElementById("btnDeleteSelectedApprovalLogs");
+        const btnDelRange = document.getElementById("btnDeleteDateRangeApprovalLogs");
         const btnClearAll = document.getElementById("btnClearAllApprovalLogs");
         const countBadge = document.getElementById("selectedApprovalLogsCount");
         const scopeInput = document.getElementById("delApprovalScope");
         const singleIdInput = document.getElementById("delApprovalSingleId");
         const hiddenIdsBox = document.getElementById("delApprovalHiddenIds");
+        const rangeBox = document.getElementById("delApprovalRangeBox");
         const countLabel = document.getElementById("delApprovalCountLabel");
         const pwdInput = document.getElementById("id_del_approval_pwd");
 
@@ -541,7 +608,7 @@
         }
         rowCbs.forEach((cb) => cb.addEventListener("change", syncSelection));
 
-        function openTrailDeleteModal(scope, label, singleId, ids) {
+        function openTrailDeleteModal(scope, label, singleId, ids, showRange) {
             scopeInput.value = scope;
             singleIdInput.value = singleId || "";
             hiddenIdsBox.innerHTML = "";
@@ -553,6 +620,7 @@
                 hiddenIdsBox.appendChild(inp);
             });
             countLabel.textContent = label;
+            if (rangeBox) rangeBox.style.display = showRange ? "flex" : "none";
             if (pwdInput) pwdInput.value = "";
             trailModal.show();
         }
@@ -561,7 +629,7 @@
             btn.addEventListener("click", () => {
                 const id = btn.getAttribute("data-log-id");
                 const lbl = btn.getAttribute("data-log-label") || "1 entry";
-                openTrailDeleteModal("single", "1 entry (" + lbl + ")", id, []);
+                openTrailDeleteModal("single", "1 entry (" + lbl + ")", id, [], false);
             });
         });
 
@@ -569,14 +637,20 @@
             btnDelSelected.addEventListener("click", () => {
                 const ids = rowCbs.filter((cb) => cb.checked).map((cb) => cb.value);
                 if (!ids.length) return;
-                openTrailDeleteModal("bulk", ids.length + " selected entry/entries", "", ids);
+                openTrailDeleteModal("bulk", ids.length + " selected entry/entries", "", ids, false);
+            });
+        }
+
+        if (btnDelRange) {
+            btnDelRange.addEventListener("click", () => {
+                openTrailDeleteModal("date_range", "entries in the chosen date range", "", [], true);
             });
         }
 
         if (btnClearAll) {
             btnClearAll.addEventListener("click", () => {
                 const total = btnClearAll.getAttribute("data-total-count") || rowCbs.length;
-                openTrailDeleteModal("all", "ALL " + total + " entry/entries", "", []);
+                openTrailDeleteModal("all", "ALL " + total + " entry/entries", "", [], false);
             });
         }
     }

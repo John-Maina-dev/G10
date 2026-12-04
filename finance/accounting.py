@@ -22,7 +22,8 @@ from accounts.permissions import (
     can_record_money,
 )
 from contributions.models import PaymentMethod
-from core.constants import ConstitutionKey
+from core.constants import ConstitutionKey, RecordSource
+from core.migration_guard import assert_date_not_locked_by_finalized_migration
 from core.models import NotificationCategory
 from core.notifications import notify_users
 from core.services import get_int_setting, get_text_setting
@@ -190,6 +191,13 @@ DEFAULT_CHART_OF_ACCOUNTS: tuple[GLAccountSeed, ...] = (
         NormalBalance.CREDIT,
         description="Undistributed historical net surplus accumulated across prior financial years.",
     ),
+    GLAccountSeed(
+        GLAccountCode.OPENING_BALANCE_EQUITY,
+        "Opening Balance Equity (Data Migration Cut-Over)",
+        AccountType.EQUITY,
+        NormalBalance.CREDIT,
+        description="Offsetting equity clearing account for member, fund, loan, and bank opening balances brought in during Data Migration.",
+    ),
     # Income / Revenue (4000s)
     GLAccountSeed(
         GLAccountCode.LOAN_INTEREST_INCOME,
@@ -306,6 +314,15 @@ def get_gl_account(code: str) -> GLAccount:
     return acct
 
 
+def bank_account_code_for_payment_method(payment_method: str) -> str:
+    """Map a payment method (MPESA, CASH, BANK_DEPOSIT, EFT, etc.) to its canonical GL cash/bank account."""
+    if payment_method == PaymentMethod.MPESA:
+        return GLAccountCode.MPESA_CLEARING
+    if payment_method == PaymentMethod.CASH:
+        return GLAccountCode.PETTY_CASH
+    return GLAccountCode.MAIN_BANK
+
+
 @transaction.atomic
 def post_journal_entry(
     *,
@@ -316,6 +333,11 @@ def post_journal_entry(
     source_key: str | None = None,
     reference_code: str = "",
     posted_by=None,
+    data_source: str = RecordSource.LIVE,
+    import_batch_id: int | None = None,
+    is_reversal: bool = False,
+    reverses_journal: JournalEntry | None = None,
+    allow_locked_period: bool = False,
 ) -> JournalEntry:
     """
     Create a strictly balanced double-entry `JournalEntry` + `JournalLine` rows.
@@ -323,6 +345,7 @@ def post_journal_entry(
     Each tuple in `lines` is `(account_code_or_obj, debit_amount, credit_amount, memo)`.
     Enforces:
     - Idempotency on `source_key` (returns existing entry if already posted).
+    - Post-finalization read-only lock on dates <= `migration_go_live_date` unless `is_reversal=True`.
     - Every line has strictly positive debit XOR positive credit.
     - `sum(debits) == sum(credits) > Decimal("0.00")`.
     """
@@ -330,6 +353,12 @@ def post_journal_entry(
         existing = JournalEntry.objects.filter(source_key=source_key).first()
         if existing is not None:
             return existing
+
+    assert_date_not_locked_by_finalized_migration(
+        entry_date,
+        is_reversal=is_reversal,
+        allow_adjustment=allow_locked_period,
+    )
 
     if not lines or len(lines) < 2:
         raise ValidationError("A double-entry journal must contain at least 2 posting lines.")
@@ -368,6 +397,10 @@ def post_journal_entry(
         source_key=source_key,
         reference_code=(reference_code or "")[:60],
         posted_by=posted_by,
+        data_source=data_source or RecordSource.LIVE,
+        import_batch_id=import_batch_id,
+        is_reversal=bool(is_reversal),
+        reverses_journal=reverses_journal,
     )
     JournalLine.objects.bulk_create(
         [
@@ -382,6 +415,51 @@ def post_journal_entry(
         ]
     )
     return journal
+
+
+@transaction.atomic
+def create_reversal_journal_entry(
+    *,
+    original_journal: JournalEntry,
+    reason: str,
+    posted_by,
+    reversal_date: date | None = None,
+) -> JournalEntry:
+    """
+    Post an immutable reversing double-entry journal swapping debits and credits of
+    `original_journal`. Permitted even after Data Migration finalization locks the
+    pre-go-live period read-only.
+    """
+    cleaned_reason = (reason or "").strip()
+    if len(cleaned_reason) < 5:
+        raise ValidationError("Provide a clear reversal reason (at least 5 characters).")
+
+    orig_lines = list(original_journal.lines.select_related("account").all())
+    if not orig_lines:
+        raise ValidationError("Original journal entry has no posting lines to reverse.")
+
+    rev_date = reversal_date or timezone.localdate()
+    swapped = [
+        (
+            ln.account,
+            ln.credit,
+            ln.debit,
+            f"REVERSAL of {original_journal.entry_number}: {ln.memo}"[:255],
+        )
+        for ln in orig_lines
+    ]
+    return post_journal_entry(
+        entry_date=rev_date,
+        description=f"REVERSAL of {original_journal.entry_number} — {cleaned_reason}"[:255],
+        lines=swapped,
+        source_module="finance_reversal",
+        source_key=f"reversal:{original_journal.pk}:{rev_date.isoformat()}:{timezone.now().timestamp():.0f}",
+        reference_code=original_journal.entry_number,
+        posted_by=posted_by,
+        data_source=RecordSource.LIVE,
+        is_reversal=True,
+        reverses_journal=original_journal,
+    )
 
 
 def get_account_balance(

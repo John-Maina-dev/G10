@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}How to Enter Existing Records | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}How to Enter Existing Records (Migration Playbook){% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="h4 fw-bold mb-1">Step-by-Step Guide: Moving G-10 From Paper &amp; Excel</h2>
+        <p class="text-muted small mb-0">Recommended hybrid cut-over: <strong>Opening Balances</strong> for older closed years + <strong>Full History</strong> for the current year and all running loans.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'data_migration:hub' %}" class="btn btn-outline-secondary btn-sm">Migration Hub</a>
+        <a href="{% url 'data_migration:wizard' %}" class="btn btn-g10 btn-sm">Launch Import Wizard</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8">
+        <div class="card g10-card mb-4">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-ol me-2 text-primary"></i>Recommended Order of Imports</h3>
+            </div>
+            <div class="card-body small">
+                <ol class="mb-0">
+                    <li class="mb-2"><strong>Turn ON Data Migration Mode</strong> in <a href="{% url 'system_settings:hub' %}?tab=maintenance">System Settings &rarr; Data &amp; Maintenance</a> and set your <strong>Go-Live Date</strong> (e.g. <code>2025-12-31</code>). This suppresses all SMS, emails, alerts, auto-penalties, and M-Pesa calls.</li>
+                    <li class="mb-2"><strong>Members Registry</strong> (<a href="{% url 'data_migration:download_template' 'members' %}">Template 1</a>) — Import all existing members first.</li>
+                    <li class="mb-2"><strong>Confidential Next of Kin</strong> (<a href="{% url 'data_migration:download_template' 'next_of_kin' %}">Template 2</a>) — Encrypted at rest; totals &le; 100% per member.</li>
+                    <li class="mb-2"><strong>Bank, Project &amp; M-Pesa Account Opening Balances</strong> (<a href="{% url 'data_migration:download_template' 'account_opening_balances' %}">Template 13</a>) — I&amp;M Main Bank, Project Account, M-Pesa, Petty Cash.</li>
+                    <li class="mb-2"><strong>Opening Balances per Member</strong> (<a href="{% url 'data_migration:download_template' 'opening_balances' %}">Template 5</a>) <em>and/or</em> <strong>Entry Shares</strong> (<a href="{% url 'data_migration:download_template' 'entry_shares' %}">Template 3</a>) — Cumulative closed-year shares, welfare &amp; unpaid fines.</li>
+                    <li class="mb-2"><strong>Monthly Contributions History</strong> (<a href="{% url 'data_migration:download_template' 'monthly_contributions' %}">Template 4</a>) or <a href="{% url 'data_migration:bulk_entry' %}">Fast Bulk-Entry Grid</a> — Detailed current-year receipts with original paper receipt numbers.</li>
+                    <li class="mb-2"><strong>Loans</strong> (<a href="{% url 'data_migration:download_template' 'loans' %}">Template 6a</a>) &rarr; <strong>Loan Repayments</strong> (<a href="{% url 'data_migration:download_template' 'loan_repayments' %}">Template 6b</a>) — Supports both full history and opening-balance-only running loans with Legacy Terms.</li>
+                    <li class="mb-2"><strong>Fines &amp; Penalties</strong> (<a href="{% url 'data_migration:download_template' 'fines' %}">Template 7</a>) — Historical paid &amp; unpaid fines.</li>
+                    <li class="mb-2"><strong>Welfare Claims &amp; Refunds</strong> (<a href="{% url 'data_migration:download_template' 'welfare' %}">Template 8</a>) — Refundable advances and refunds collected.</li>
+                    <li class="mb-2"><strong>Investment Projects &amp; Contributions</strong> (<a href="{% url 'data_migration:download_template' 'investments' %}">Template 9</a>).</li>
+                    <li class="mb-2"><strong>Meetings, Attendance &amp; Minutes</strong> (<a href="{% url 'data_migration:download_template' 'meetings' %}">Template 10</a>) — Never creates retroactive fines.</li>
+                    <li class="mb-2"><strong>Office Bearers &amp; Terms</strong> (<a href="{% url 'data_migration:download_template' 'office_bearers' %}">Template 11</a>) and <strong>Past Years Dividends Paid</strong> (<a href="{% url 'data_migration:download_template' 'dividends' %}">Template 12</a>).</li>
+                    <li class="mb-0"><strong>Reconcile, Member Confirmations &amp; Finalize</strong> on <a href="{% url 'data_migration:reconciliation' %}">Reconciliation</a> — Enter Control Totals, get every member to confirm their preview statement, and click <strong>Finalize Migration</strong>!</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="card g10-card mb-4">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-check2-square me-2 text-success"></i>Interactive Cut-Over Checklist</h3>
+            </div>
+            <div class="card-body small" id="migrationChecklist">
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk1"><label class="form-check-label" for="chk1">Enable Migration Mode &amp; Go-Live Date</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk2"><label class="form-check-label" for="chk2">Import Members &amp; Next of Kin</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk3"><label class="form-check-label" for="chk3">Import Bank, Project &amp; M-Pesa Balances</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk4"><label class="form-check-label" for="chk4">Import Member Opening Balances / Contributions</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk5"><label class="form-check-label" for="chk5">Import Running Loans &amp; Repayments</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk6"><label class="form-check-label" for="chk6">Import Fines, Welfare, Investments, Meetings, Officers &amp; Dividends</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk7"><label class="form-check-label" for="chk7">Enter Treasurer Control Totals &amp; Balance to 0.00</label></div>
+                <div class="form-check mb-2"><input class="form-check-input mig-chk" type="checkbox" id="chk8"><label class="form-check-label" for="chk8">All Members Review &amp; Confirm Statements</label></div>
+                <div class="form-check"><input class="form-check-input mig-chk" type="checkbox" id="chk9"><label class="form-check-label fw-semibold" for="chk9">Finalize Migration &amp; Lock Cut-Over Period</label></div>
+            </div>
+        </div>
+
+        <div class="card g10-card">
+            <div class="card-header py-3"><h3 class="h6 fw-bold mb-0"><i class="bi bi-terminal me-2 text-primary"></i>cPanel CLI Commands</h3></div>
+            <div class="card-body small">
+                <p class="mb-2">For large Excel/CSV files or testing on a copy:</p>
+                <pre class="bg-light border rounded p-2 mb-0" style="font-size: 0.74rem;">python manage.py import_records monthly_contributions file.xlsx --dry-run
+python manage.py import_records monthly_contributions file.xlsx --chunk-size 200
+python manage.py load_sample_data --go-live-date 2025-12-31</pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const key = "g10-migration-checklist-v1";
+    const cbs = Array.from(document.querySelectorAll(".mig-chk"));
+    try {
+        const saved = JSON.parse(localStorage.getItem(key) || "{}");
+        cbs.forEach((cb) => { if (saved[cb.id]) cb.checked = true; });
+        cbs.forEach((cb) => cb.addEventListener("change", () => {
+            const state = {};
+            cbs.forEach((c) => { state[c.id] = c.checked; });
+            localStorage.setItem(key, JSON.stringify(state));
+        }));
+    } catch (e) {}
+})();
+</script>
+{% endblock %}

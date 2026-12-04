@@ -69,6 +69,10 @@ class MemberForm(forms.ModelForm):
         )
         self.fields["user"].required = False
         self.fields["user"].empty_label = "— Not linked to a login account —"
+        if not (self.instance and self.instance.pk and self.instance.is_personal_data_purged):
+            self.fields["id_number"].required = True
+            self.fields["phone"].required = True
+            self.fields["email"].required = True
 
 
 class NextOfKinForm(forms.ModelForm):

@@ -235,6 +235,7 @@ class SecuritySettingsForm(_SecretPreservingModelForm):
             "allowed_email_domains",
             "ip_logging_enabled",
             "allow_audit_log_deletion",
+            "allow_approval_log_deletion",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -304,12 +305,34 @@ class MaintenanceSettingsForm(_SecretPreservingModelForm):
     class Meta:
         model = SystemSetting
         fields = [
+            "data_migration_mode",
+            "migration_go_live_date",
             "maintenance_mode",
             "maintenance_message",
         ]
         widgets = {
+            "migration_go_live_date": forms.DateInput(attrs={"type": "date"}),
             "maintenance_message": forms.Textarea(attrs={"rows": 3}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        was_enabled = bool(getattr(self.instance, "data_migration_mode", False))
+        wants_enabled = bool(cleaned.get("data_migration_mode", False))
+        go_live = cleaned.get("migration_go_live_date")
+        if wants_enabled and not go_live:
+            self.add_error(
+                "migration_go_live_date",
+                "Specify a Go-Live (cut-over) date when turning Data Migration Mode on.",
+            )
+        if was_enabled and not wants_enabled:
+            # Disabling Data Migration Mode requires a passing Reconciliation via the Migration module
+            from data_migration.reconciliation import can_exit_migration_mode
+
+            ok, reason = can_exit_migration_mode()
+            if not ok:
+                raise ValidationError(reason)
+        return cleaned
 
 
 class NotificationTemplateForm(forms.ModelForm):

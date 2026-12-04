@@ -164,6 +164,9 @@ class RecordMonthlyWelfareView(RolePermissionRequiredMixin, FormView):
                 payment_method=cd["payment_method"],
                 payment_reference=cd["payment_reference"],
                 notes=cd["notes"],
+                custom_receipt_number=cd.get("original_receipt_number", ""),
+                is_backdated=bool(cd.get("is_backdated")),
+                backdate_reason=cd.get("backdate_reason", ""),
             )
         except ValidationError as exc:
             form.add_error(None, "; ".join(exc.messages))
@@ -427,6 +430,9 @@ class RecordWelfareRefundView(RolePermissionRequiredMixin, FormView):
                 payment_method=cd["payment_method"],
                 payment_reference=cd["payment_reference"],
                 notes=cd["notes"],
+                custom_receipt_number=cd.get("original_receipt_number", ""),
+                is_backdated=bool(cd.get("is_backdated")),
+                backdate_reason=cd.get("backdate_reason", ""),
             )
         except ValidationError as exc:
             form.add_error(None, "; ".join(exc.messages))

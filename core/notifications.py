@@ -29,7 +29,15 @@ def notify_users(
     Create in-app `Notification` records for every active, distinct recipient User,
     optionally dispatch email notifications, and optionally dispatch SMS via the
     pluggable SMS-ready gateway (`core.sms`).
+
+    Strictly suppressed (returns `[]`, sends zero email/SMS/in-app alerts) whenever
+    Data Migration Mode is enabled in System Settings.
     """
+    from core.migration_guard import is_migration_mode_active
+
+    if is_migration_mode_active():
+        return []
+
     seen_ids: set[int] = set()
     unique_users = []
     for user in recipients:

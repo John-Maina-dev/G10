@@ -172,6 +172,9 @@ def collect_fine_payment(
     payment_reference: str = "",
     notes: str = "",
     allow_automated_mpesa: bool = False,
+    custom_receipt_number: str = "",
+    is_backdated: bool = False,
+    backdate_reason: str = "",
 ) -> FinePayment:
     """
     Collect payment against a constitutional fine and post to `MemberLedgerEntry`.
@@ -179,10 +182,29 @@ def collect_fine_payment(
     STRICT RBAC: Only the Treasurer (`can_record_money`) may collect money
     (unless `allow_automated_mpesa=True` from the verified Daraja callback processor).
     """
+    from core.audit import record_audit_event
+    from core.constants import RecordSource
+    from core.migration_guard import assert_date_not_locked_by_finalized_migration
+    from core.models import AuditCategory
+
     if not allow_automated_mpesa and not can_record_money(collected_by):
         raise PermissionDenied("Only the Treasurer is permitted to collect fine payments.")
 
     tx_date = payment_date or timezone.localdate()
+    assert_date_not_locked_by_finalized_migration(tx_date)
+
+    cleaned_backdate_reason = (backdate_reason or "").strip()
+    if is_backdated and len(cleaned_backdate_reason) < 5:
+        raise ValidationError(
+            {"backdate_reason": "Provide a clear reason for this backdated entry (at least 5 characters)."}
+        )
+    cleaned_custom_receipt = (custom_receipt_number or "").strip().upper()
+    if cleaned_custom_receipt and FinePayment.objects.filter(receipt_number=cleaned_custom_receipt).exists():
+        raise ValidationError(
+            {"original_receipt_number": f"Fine receipt number '{cleaned_custom_receipt}' already exists."}
+        )
+    source_tag = RecordSource.BACKDATED if is_backdated else RecordSource.LIVE
+
     amount = _q(amount)
     if amount <= ZERO:
         raise ValidationError({"amount": "Payment amount must be greater than zero."})
@@ -200,7 +222,9 @@ def collect_fine_payment(
             }
         )
 
-    receipt_number = _next_code(FinePayment, "receipt_number", f"G10-FRCT-{tx_date.year}-")
+    receipt_number = cleaned_custom_receipt or _next_code(
+        FinePayment, "receipt_number", f"G10-FRCT-{tx_date.year}-"
+    )
     ledger_entry = MemberLedgerEntry.objects.create(
         member=locked_fine.member,
         entry_type=LedgerEntryType.FINE_PAYMENT,
@@ -212,6 +236,8 @@ def collect_fine_payment(
             f"Fine Payment ({receipt_number}) — {locked_fine.fine_number} "
             f"({locked_fine.get_fine_type_display()})"
         ),
+        data_source=source_tag,
+        backdate_reason=cleaned_backdate_reason[:255],
     )
 
     payment = FinePayment.objects.create(
@@ -224,7 +250,21 @@ def collect_fine_payment(
         collected_by=collected_by,
         ledger_entry=ledger_entry,
         notes=(notes or "").strip(),
+        data_source=source_tag,
+        backdate_reason=cleaned_backdate_reason[:255],
     )
+    if is_backdated:
+        record_audit_event(
+            category=AuditCategory.FINANCIAL,
+            action="BACKDATED_ENTRY_RECORDED",
+            actor=collected_by,
+            target=payment,
+            summary=(
+                f"Backdated fine payment {receipt_number} for {locked_fine.fine_number} "
+                f"(date: {tx_date}, amount: Ksh {amount:,.2f}). Reason: {cleaned_backdate_reason}"
+            )[:255],
+            metadata={"fine_number": locked_fine.fine_number, "payment_date": str(tx_date), "reason": cleaned_backdate_reason},
+        )
 
     locked_fine.amount_paid = _q(locked_fine.amount_paid + amount)
     if locked_fine.amount_paid >= locked_fine.amount:

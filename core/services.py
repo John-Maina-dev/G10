@@ -210,3 +210,66 @@ def get_all_typed_settings() -> dict[str, Decimal | int | str]:
             result[key] = raw
     return result
 
+
+def get_setting_value_as_of(key: str, as_of_date) -> Decimal | int | str:
+    """
+    Resolve the constitutional setting value in force on `as_of_date` using
+    `ConstitutionSetting.effective_date` (`effective_from`) and `ConstitutionSettingHistory`.
+
+    Ensures historic imported months and backdated entries use the exact rate that applied
+    on that date rather than retroactively applying newer 2/3 amendments.
+    """
+    if as_of_date is None:
+        return get_setting_value(key)
+
+    normalized_key = key.strip().upper()
+    setting = ConstitutionSetting.objects.filter(key=normalized_key).first()
+    if setting is None:
+        return get_setting_value(normalized_key)
+
+    vtype = setting.value_type
+    hist = (
+        ConstitutionSettingHistory.objects.filter(
+            setting=setting,
+            amendment_date__lte=as_of_date,
+        )
+        .order_by("-amendment_date", "-version")
+        .first()
+    )
+    if hist is not None:
+        raw = hist.new_value
+    else:
+        earliest = (
+            ConstitutionSettingHistory.objects.filter(setting=setting)
+            .order_by("amendment_date", "version")
+            .first()
+        )
+        if earliest is not None and earliest.previous_value:
+            raw = earliest.previous_value
+        elif earliest is not None:
+            raw = earliest.new_value
+        else:
+            raw = setting.raw_value
+
+    if vtype in {SettingValueType.DECIMAL_AMOUNT, SettingValueType.DECIMAL_RATE}:
+        return Decimal(raw)
+    if vtype == SettingValueType.INTEGER:
+        return int(raw)
+    return raw
+
+
+def get_decimal_setting_as_of(key: str, as_of_date) -> Decimal:
+    """Return a historical monetary amount or percentage rate in force on `as_of_date`."""
+    val = get_setting_value_as_of(key, as_of_date)
+    if not isinstance(val, Decimal):
+        raise TypeError(f"ConstitutionSetting '{key}' is not a Decimal value.")
+    return val
+
+
+def get_int_setting_as_of(key: str, as_of_date) -> int:
+    """Return a historical integer constitutional rule in force on `as_of_date`."""
+    val = get_setting_value_as_of(key, as_of_date)
+    if not isinstance(val, int) or isinstance(val, bool):
+        raise TypeError(f"ConstitutionSetting '{key}' is not an INTEGER value.")
+    return val
+

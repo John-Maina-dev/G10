@@ -337,6 +337,11 @@ class SystemSetting(models.Model):
         default=True,
         help_text="Allow System Admin to hard-delete audit log entries (requires password re-entry & reason, logged permanently in Deletion History).",
     )
+    allow_approval_log_deletion = models.BooleanField(
+        default=True,
+        verbose_name="Allow deletion of approval and status logs",
+        help_text="Allow System Admin to delete Account Approval & Status Audit Trail entries (requires password re-entry & reason, logged permanently in Deletion History).",
+    )
     password_reset_link_expiry_hours = models.PositiveSmallIntegerField(
         default=24,
         validators=[MinValueValidator(1), MaxValueValidator(168)],
@@ -421,6 +426,35 @@ class SystemSetting(models.Model):
         default="The G-10 Self Help Group portal is undergoing scheduled maintenance. Please check back shortly."
     )
     last_backup_at = models.DateTimeField(null=True, blank=True)
+
+    # --- Data Migration Mode (Existing Records Cut-Over Control) ---
+    data_migration_mode = models.BooleanField(
+        default=False,
+        help_text=(
+            "When enabled, suppresses all SMS, email, in-app notifications, automated penalties/fines, "
+            "scheduled reminders, and M-Pesa calls while historical records are imported and reconciled."
+        ),
+    )
+    migration_go_live_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Cut-over / Go-Live date separating imported/opening historical records from live operations. "
+            "After finalization, records dated on or before this date are read-only except by reversal entries."
+        ),
+    )
+    migration_finalized_lock = models.BooleanField(
+        default=False,
+        help_text="Automatically enabled once Reconciliation passes and migration is finalized.",
+    )
+    migration_finalized_at = models.DateTimeField(null=True, blank=True)
+    migration_finalized_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="finalized_data_migrations",
+    )
 
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
