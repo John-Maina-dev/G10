@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}M-Pesa Transactions | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}M-Pesa Transactions Register{% endblock %}
+
+{% block content %}
+{% if mpesa_cfg.is_sandbox %}
+<div class="alert alert-warning py-2 small mb-4">
+    <i class="bi bi-cone-striped me-1"></i><strong>SANDBOX MODE ACTIVE:</strong> Daraja API is pointing to Sandbox. Transactions tagged <span class="badge text-bg-warning text-dark">SANDBOX</span> are test payments.
+</div>
+{% endif %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">M-Pesa STK Push &amp; Direct Paybill (C2B) Ledger</h2>
+        <p class="text-muted small mb-0">Search by M-Pesa receipt number, track daily totals, allocate unmatched C2B payments, and reconcile to I&amp;M Bank Kitale.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'mpesa:unallocated_list' %}" class="btn btn-outline-warning btn-sm">
+            <i class="bi bi-inbox me-1"></i>Unallocated Queue
+            {% if clearing_summary.unallocated_count %}<span class="badge text-bg-danger ms-1">{{ clearing_summary.unallocated_count }}</span>{% endif %}
+        </a>
+        <a href="{% url 'mpesa:reconcile' %}" class="btn btn-g10 btn-sm">
+            <i class="bi bi-bank2 me-1"></i>Reconcile to I&amp;M Bank
+        </a>
+    </div>
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">M-Pesa Clearing GL (1015)</div>
+                <div class="h5 fw-bold g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ clearing_summary.clearing_gl_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">Unreconciled Confirmed</div>
+                <div class="h5 fw-bold g10-money text-warning mb-0">{{ CURRENCY_SYMBOL }} {{ clearing_summary.unreconciled_total|floatformat:2|intcomma }}</div>
+                <div class="small text-muted">{{ clearing_summary.unreconciled_count }} payment(s) awaiting I&amp;M sweep</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">Filtered Confirmed Total</div>
+                <div class="h5 fw-bold g10-money text-success mb-0">{{ CURRENCY_SYMBOL }} {{ filtered_success_total|floatformat:2|intcomma }}</div>
+                <div class="small text-muted">{{ filtered_count }} matching row(s)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">Unallocated C2B Queue</div>
+                <div class="h5 fw-bold mb-0 {% if clearing_summary.unallocated_count %}text-danger{% endif %}">{{ clearing_summary.unallocated_count }}</div>
+                <div class="small text-muted">Unmatched Paybill payments</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filter & Export Bar -->
+<div class="card g10-card mb-4">
+    <div class="card-body py-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Search Receipt / Member / Phone</label>
+                <input type="search" name="q" value="{{ current_q }}" class="form-control form-control-sm" placeholder="Receipt e.g. QJK82..., G10-001, 2547...">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    {% for v, lbl in status_choices %}
+                    <option value="{{ v }}" {% if current_status == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">Purpose</label>
+                <select name="purpose" class="form-select form-select-sm">
+                    <option value="">All Purposes</option>
+                    {% for v, lbl in purpose_choices %}
+                    <option value="{{ v }}" {% if current_purpose == v %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">From Date</label>
+                <input type="date" name="date_from" value="{{ current_date_from }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">To Date</label>
+                <input type="date" name="date_to" value="{{ current_date_to }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-1 d-grid">
+                <button type="submit" class="btn btn-g10 btn-sm">Go</button>
+            </div>
+        </form>
+        <div class="mt-3 d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'mpesa:export' %}?format=csv&q={{ current_q|urlencode }}&status={{ current_status|urlencode }}&purpose={{ current_purpose|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}">
+                <i class="bi bi-filetype-csv me-1"></i>Export CSV
+            </a>
+            <a class="btn btn-outline-success btn-sm" href="{% url 'mpesa:export' %}?format=xlsx&q={{ current_q|urlencode }}&status={{ current_status|urlencode }}&purpose={{ current_purpose|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}">
+                <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+            </a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'mpesa:admin_list' %}">Reset Filters</a>
+        </div>
+    </div>
+</div>
+
+<!-- Transactions Table -->
+<div class="card g10-card mb-4">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>M-Pesa Receipt</th>
+                    <th>Member / Payer</th>
+                    <th>Purpose</th>
+                    <th class="text-end">Amount</th>
+                    <th>Status</th>
+                    <th>Reconciled</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in transactions %}
+                <tr>
+                    <td class="text-nowrap">{{ tx.created_at|date:"d M Y H:i" }}</td>
+                    <td>
+                        <code>{{ tx.mpesa_receipt_number|default:"—" }}</code>
+                        <div class="text-muted">{{ tx.get_channel_display }}</div>
+                        {% if tx.is_sandbox %}<span class="badge text-bg-warning text-dark">SANDBOX</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if tx.member %}
+                        <a href="{% url 'members:detail' tx.member.pk %}" class="fw-semibold text-decoration-none">{{ tx.member.full_name }}</a>
+                        <div class="text-muted">{{ tx.member.member_number }} &bull; {{ tx.phone_number }}</div>
+                        {% else %}
+                        <span class="badge text-bg-warning text-dark">Unallocated</span>
+                        <div class="text-muted">{{ tx.payer_name|default:tx.phone_number }} (Ref: {{ tx.account_reference|default:"—" }})</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ tx.get_purpose_display }}
+                        {% if tx.amount_mismatch %}<span class="badge text-bg-danger">Mismatch</span>{% endif %}
+                        {% if tx.is_advance_applied %}<span class="badge text-bg-info text-dark">Adv: {{ tx.advance_amount|floatformat:2 }}</span>{% endif %}
+                    </td>
+                    <td class="text-end fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</td>
+                    <td><span class="badge text-bg-{{ tx.status_badge_class }}">{{ tx.get_status_display }}</span></td>
+                    <td>
+                        {% if tx.is_reconciled %}
+                        <span class="badge text-bg-success">Yes</span>
+                        <div class="text-muted" style="font-size: 0.72rem;">{{ tx.bank_transfer_reference }}</div>
+                        {% else %}
+                        <span class="badge text-bg-light border text-dark">Pending Sweep</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        {% if tx.status == 'SUCCESS' %}
+                        <a href="{% url 'mpesa:receipt_pdf' tx.pk %}" target="_blank" class="btn btn-outline-primary btn-sm py-0 px-2" title="Receipt PDF">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                        </a>
+                        {% if not tx.is_reconciled %}
+                        <form method="post" action="{% url 'mpesa:mark_reconciled' tx.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2" title="Mark Reconciled to I&M Bank">
+                                <i class="bi bi-check2-all"></i> Reconcile
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% elif not tx.is_terminal %}
+                        <form method="post" action="{% url 'mpesa:check_status' tx.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'mpesa:admin_list' %}">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2">Check Status</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No M-Pesa transactions match your filter.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if daily_totals %}
+<div class="card g10-card">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar3 me-2 text-primary"></i>Daily Confirmed M-Pesa Totals (Last 14 Active Days)</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+            <thead>
+                <tr><th>Date</th><th>Confirmed Payments</th><th class="text-end">Total Collected</th></tr>
+            </thead>
+            <tbody>
+                {% for d in daily_totals %}
+                <tr>
+                    <td>{{ d.day|date:"d M Y" }}</td>
+                    <td>{{ d.tx_count }}</td>
+                    <td class="text-end fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ d.total_amount|floatformat:2|intcomma }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+

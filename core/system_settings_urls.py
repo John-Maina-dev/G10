@@ -11,6 +11,8 @@ urlpatterns = [
     path("reset/<str:tab>/", views.SystemSettingsResetTabView.as_view(), name="reset_tab"),
     path("test-email/", views.SystemSettingsTestEmailView.as_view(), name="test_email"),
     path("test-sms/", views.SystemSettingsTestSMSView.as_view(), name="test_sms"),
+    path("test-mpesa/", views.SystemSettingsTestMpesaView.as_view(), name="test_mpesa"),
+    path("register-c2b/", views.SystemSettingsRegisterC2BView.as_view(), name="register_c2b"),
     path(
         "templates/<int:pk>/",
         views.NotificationTemplateUpdateView.as_view(),

@@ -1,12 +1,18 @@
 """Views for viewing, amending (2/3 vote), and auditing G-10 constitutional rules."""
 
+import csv
+from datetime import datetime
 import json
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views import View
 from django.views.generic import FormView, ListView
 
@@ -14,11 +20,13 @@ from accounts.permissions import (
     PermissionCode,
     RolePermissionRequiredMixin,
     can_amend_constitution,
+    can_manage_users,
 )
-from core.audit import verify_audit_log_chain
+from core.audit import delete_audit_log_entries, verify_audit_log_chain
 from core.forms import ConstitutionAmendmentForm
 from core.models import (
     AuditCategory,
+    AuditDeletionRecord,
     AuditLog,
     ChangeType,
     ConstitutionSetting,
@@ -272,8 +280,54 @@ class NotificationMarkAllReadView(LoginRequiredMixin, View):
         return redirect("core:notification_list")
 
 
+def _client_ip(request) -> str | None:
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
+
+
+def _filter_audit_log_queryset(params):
+    """Apply shared category/module, date range, and search filters to AuditLog queryset."""
+    qs = (
+        AuditLog.objects.select_related("actor")
+        .defer("metadata", "user_agent")
+        .all()
+    )
+    category = (params.get("category") or "").strip()
+    q = (params.get("q") or "").strip()
+    date_from_str = (params.get("date_from") or "").strip()
+    date_to_str = (params.get("date_to") or "").strip()
+    date_from = parse_date(date_from_str) if date_from_str else None
+    date_to = parse_date(date_to_str) if date_to_str else None
+
+    if category in AuditCategory.values:
+        qs = qs.filter(category=category)
+    if date_from:
+        start_dt = timezone.make_aware(datetime.combine(date_from, datetime.min.time()))
+        qs = qs.filter(timestamp__gte=start_dt)
+    if date_to:
+        end_dt = timezone.make_aware(datetime.combine(date_to, datetime.max.time()))
+        qs = qs.filter(timestamp__lte=end_dt)
+    if q:
+        qs = qs.filter(
+            Q(actor_email__icontains=q)
+            | Q(action__icontains=q)
+            | Q(summary__icontains=q)
+            | Q(target_repr__icontains=q)
+        )
+    return qs, {
+        "category": category,
+        "q": q,
+        "date_from": date_from,
+        "date_to": date_to,
+        "date_from_str": date_from_str,
+        "date_to_str": date_to_str,
+    }
+
+
 class AuditLogListView(RolePermissionRequiredMixin, ListView):
-    """Read-only Immutable Audit Log Explorer with live SHA-256 hash-chain integrity verification."""
+    """Audit Log Explorer with SHA-256 verification, CSV/Excel export, controlled System Admin deletion & Deletion History tab."""
 
     model = AuditLog
     template_name = "core/audit_log.html"
@@ -282,30 +336,190 @@ class AuditLogListView(RolePermissionRequiredMixin, ListView):
     required_permission = PermissionCode.VIEW_AUDIT_LOG
 
     def get_queryset(self):
-        qs = (
-            AuditLog.objects.select_related("actor")
-            .defer("metadata", "user_agent")
-            .all()
-        )
-        category = self.request.GET.get("category", "").strip()
-        q = self.request.GET.get("q", "").strip()
-        if category in AuditCategory.values:
-            qs = qs.filter(category=category)
-        if q:
-            qs = qs.filter(
-                Q(actor_email__icontains=q)
-                | Q(action__icontains=q)
-                | Q(summary__icontains=q)
-                | Q(target_repr__icontains=q)
-            )
+        qs, self._filters = _filter_audit_log_queryset(self.request.GET)
         return qs
 
     def get_context_data(self, **kwargs):
+        from core.system_settings_services import get_system_settings
+
         context = super().get_context_data(**kwargs)
-        context["page_title"] = "Immutable Security Audit Log"
+        filters = getattr(self, "_filters", {})
+        sys_cfg = get_system_settings()
+        active_tab = (self.request.GET.get("tab") or "entries").strip().lower()
+        if active_tab not in {"entries", "deletions"}:
+            active_tab = "entries"
+
+        is_admin = can_manage_users(self.request.user)
+        allow_deletion = bool(getattr(sys_cfg, "allow_audit_log_deletion", True))
+
+        context["page_title"] = "Security Audit Log"
         context["active_nav"] = "audit_log"
+        context["active_tab"] = active_tab
         context["category_choices"] = AuditCategory.choices
-        context["current_category"] = self.request.GET.get("category", "").strip()
-        context["current_query"] = self.request.GET.get("q", "").strip()
+        context["current_category"] = filters.get("category", "")
+        context["current_query"] = filters.get("q", "")
+        context["current_date_from"] = filters.get("date_from_str", "")
+        context["current_date_to"] = filters.get("date_to_str", "")
+        context["filtered_count"] = context["paginator"].count if context.get("paginator") else self.get_queryset().count()
+        context["has_active_filter"] = bool(
+            filters.get("category") or filters.get("q") or filters.get("date_from") or filters.get("date_to")
+        )
         context["chain_status"] = verify_audit_log_chain()
+        context["is_system_admin"] = is_admin
+        context["allow_audit_log_deletion"] = allow_deletion
+        context["can_delete_audit_logs"] = is_admin and allow_deletion
+        context["deletion_records"] = AuditDeletionRecord.objects.select_related("deleted_by").all()[:100]
+        context["deletion_records_count"] = AuditDeletionRecord.objects.count()
         return context
+
+
+class AuditLogExportView(RolePermissionRequiredMixin, View):
+    """Export filtered or selected Audit Log entries to CSV or Excel (.xlsx) prior to deletion or archiving."""
+
+    required_permission = PermissionCode.VIEW_AUDIT_LOG
+
+    def get(self, request, *args, **kwargs):
+        fmt = (request.GET.get("format") or "csv").strip().lower()
+        qs, filters = _filter_audit_log_queryset(request.GET)
+        raw_ids = request.GET.getlist("entry_ids")
+        selected_ids = [int(x) for x in raw_ids if str(x).isdigit()]
+        if selected_ids:
+            qs = qs.filter(pk__in=selected_ids)
+
+        rows = list(qs.order_by("-sequence_number")[:10000])
+        ts_label = timezone.localtime(timezone.now()).strftime("%Y%m%d_%H%M%S")
+        headers = [
+            "Sequence",
+            "Timestamp",
+            "Category",
+            "Action",
+            "Actor Email",
+            "Actor Role",
+            "IP Address",
+            "Target",
+            "Summary",
+            "SHA-256 Hash",
+        ]
+
+        if fmt == "xlsx":
+            from reports.exporters import render_report_excel
+
+            data_rows = [
+                [
+                    e.sequence_number,
+                    timezone.localtime(e.timestamp),
+                    e.get_category_display(),
+                    e.action,
+                    e.actor_email,
+                    e.actor_role,
+                    e.ip_address or "",
+                    e.target_repr or e.target_model or "",
+                    e.summary,
+                    e.entry_hash,
+                ]
+                for e in rows
+            ]
+            xlsx_bytes = render_report_excel(
+                title="Security Audit Log Export",
+                subtitle=f"{len(rows)} entries exported on {ts_label}",
+                sheets=[{"name": "Audit Log", "headers": headers, "rows": data_rows}],
+            )
+            resp = HttpResponse(
+                xlsx_bytes,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            resp["Content-Disposition"] = f'attachment; filename="g10_audit_log_{ts_label}.xlsx"'
+            return resp
+
+        resp = HttpResponse(content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="g10_audit_log_{ts_label}.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(headers)
+        for e in rows:
+            writer.writerow(
+                [
+                    e.sequence_number,
+                    timezone.localtime(e.timestamp).strftime("%Y-%m-%d %H:%M:%S"),
+                    e.get_category_display(),
+                    e.action,
+                    e.actor_email,
+                    e.actor_role,
+                    e.ip_address or "",
+                    e.target_repr or e.target_model or "",
+                    e.summary,
+                    e.entry_hash,
+                ]
+            )
+        return resp
+
+
+class AuditLogDeleteView(RolePermissionRequiredMixin, View):
+    """
+    System Admin-only endpoint for deleting single, selected (bulk), or filtered audit log entries.
+
+    Strictly returns HTTP 403 for all other roles (including Auditor, Chairperson, Secretary).
+    Requires password re-entry + typed reason and creates a permanent `AuditDeletionRecord`.
+    """
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, *args, **kwargs):
+        scope = (request.POST.get("scope") or "bulk").strip().lower()
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        exported = request.POST.get("exported_before_delete") in {"1", "true", "on", "yes"}
+
+        date_from = None
+        date_to = None
+        module_filter = ""
+        search_filter = ""
+
+        if scope == "single":
+            entry_id = request.POST.get("entry_id")
+            if not entry_id or not str(entry_id).isdigit():
+                messages.error(request, "Invalid audit log entry selected.")
+                return redirect("core:audit_log")
+            target_qs = AuditLog.objects.filter(pk=int(entry_id))
+            scope_type = "SINGLE"
+        elif scope == "filtered":
+            target_qs, filters = _filter_audit_log_queryset(request.POST)
+            date_from = filters.get("date_from")
+            date_to = filters.get("date_to")
+            module_filter = filters.get("category", "")
+            search_filter = filters.get("q", "")
+            scope_type = "FILTERED"
+        else:
+            raw_ids = request.POST.getlist("entry_ids")
+            selected_ids = [int(x) for x in raw_ids if str(x).isdigit()]
+            if not selected_ids:
+                messages.warning(request, "Select at least one audit log entry to delete.")
+                return redirect("core:audit_log")
+            target_qs = AuditLog.objects.filter(pk__in=selected_ids)
+            scope_type = "BULK"
+
+        try:
+            rec = delete_audit_log_entries(
+                actor=request.user,
+                password=password,
+                reason=reason,
+                target_queryset=target_qs,
+                scope_type=scope_type,
+                date_from=date_from,
+                date_to=date_to,
+                module_filter=module_filter,
+                search_filter=search_filter,
+                ip_address=_client_ip(request),
+                exported_before_delete=exported,
+            )
+            messages.success(
+                request,
+                f"Permanently deleted {rec.entries_deleted_count} audit log entry/entries. "
+                f"Permanent Deletion Record #{rec.pk} has been logged in Deletion History.",
+            )
+        except PermissionDenied as exc:
+            return HttpResponse(str(exc), status=403)
+        except ValidationError as exc:
+            err_msg = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            messages.error(request, err_msg)
+
+        return redirect("core:audit_log")

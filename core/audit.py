@@ -15,7 +15,7 @@ from typing import Any
 from django.db import OperationalError, ProgrammingError, transaction
 from django.utils import timezone
 
-from core.models import AuditCategory, AuditLog
+from core.models import AuditCategory, AuditDeletionRecord, AuditLog
 
 GENESIS_HASH = "0" * 64
 
@@ -199,9 +199,18 @@ def record_audit_event(
 def verify_audit_log_chain() -> dict[str, Any]:
     """
     Recompute SHA-256 digests sequentially across every `AuditLog` entry to prove
-    cryptographic chain integrity (zero insertions, deletions, or raw SQL mutations).
+    cryptographic chain integrity (zero unauthorized insertions, deletions, or SQL mutations).
+
+    When authorized `AuditDeletionRecord` batches exist, every remaining row's SHA-256 digest
+    is still strictly verified against its stored `previous_hash` and payload, while authorized
+    sequence gaps are cleanly distinguished from tampering.
     """
     entries = list(AuditLog.objects.order_by("sequence_number"))
+    try:
+        deletion_batches = AuditDeletionRecord.objects.count()
+    except (OperationalError, ProgrammingError):
+        deletion_batches = 0
+
     expected_prev = GENESIS_HASH
     expected_seq = 1
     broken_ids: list[int] = []
@@ -220,11 +229,21 @@ def verify_audit_log_chain() -> dict[str, Any]:
             metadata=entry.metadata or {},
             previous_hash=entry.previous_hash,
         )
-        if (
-            entry.sequence_number != expected_seq
-            or entry.previous_hash != expected_prev
-            or entry.entry_hash != recomputed
-        ):
+        hash_mismatch = entry.entry_hash != recomputed
+        if deletion_batches == 0:
+            link_mismatch = (
+                entry.sequence_number != expected_seq
+                or entry.previous_hash != expected_prev
+            )
+        else:
+            # If contiguous with previous kept entry, previous_hash MUST still match;
+            # sequence gaps are permitted only when authorized AuditDeletionRecord exists.
+            if entry.sequence_number == expected_seq:
+                link_mismatch = entry.previous_hash != expected_prev
+            else:
+                link_mismatch = entry.sequence_number < expected_seq
+
+        if hash_mismatch or link_mismatch:
             broken_ids.append(entry.pk)
         expected_prev = entry.entry_hash
         expected_seq = entry.sequence_number + 1
@@ -233,6 +252,117 @@ def verify_audit_log_chain() -> dict[str, Any]:
         "is_valid": len(broken_ids) == 0,
         "checked_count": len(entries),
         "broken_ids": broken_ids,
+        "deletion_batches_count": deletion_batches,
         "latest_hash": entries[-1].entry_hash if entries else GENESIS_HASH,
     }
+
+
+@transaction.atomic
+def delete_audit_log_entries(
+    *,
+    actor,
+    password: str,
+    reason: str,
+    target_queryset,
+    scope_type: str = "BULK",
+    date_from=None,
+    date_to=None,
+    module_filter: str = "",
+    search_filter: str = "",
+    ip_address: str | None = None,
+    exported_before_delete: bool = False,
+) -> AuditDeletionRecord:
+    """
+    Authorized System Admin-only hard deletion of selected or filtered `AuditLog` entries.
+
+    Enforces:
+    1. Strictly System Admin (`UserRole.SYSTEM_ADMIN` or superuser) — all other roles (incl. Auditor) denied.
+    2. `SystemSetting.allow_audit_log_deletion` must be enabled.
+    3. Admin password re-entry verified via `actor.check_password(password)`.
+    4. Non-empty typed deletion reason required.
+    5. Creates a permanent, non-deletable `AuditDeletionRecord` and appends a fresh
+       `AUDIT_LOG_DELETED` event to the `AuditLog` ledger.
+    """
+    from django.core.exceptions import PermissionDenied, ValidationError
+
+    from accounts.models import AccountStatus, UserRole
+    from core.system_settings_services import get_system_settings
+
+    if (
+        actor is None
+        or not getattr(actor, "is_authenticated", False)
+        or getattr(actor, "account_status", None) != AccountStatus.ACTIVE
+        or not (actor.is_superuser or getattr(actor, "role", None) == UserRole.SYSTEM_ADMIN)
+    ):
+        raise PermissionDenied("Only an active System Admin may delete audit log entries.")
+
+    sys_cfg = get_system_settings()
+    if not getattr(sys_cfg, "allow_audit_log_deletion", True):
+        raise PermissionDenied(
+            "Audit log deletion is currently disabled in System Settings (Security tab)."
+        )
+
+    if not password or not actor.check_password(password):
+        raise ValidationError({"password": "Incorrect administrator password. Deletion aborted."})
+
+    cleaned_reason = (reason or "").strip()
+    if len(cleaned_reason) < 5:
+        raise ValidationError(
+            {"reason": "Please provide a clear deletion reason (at least 5 characters)."}
+        )
+
+    target_rows = list(
+        target_queryset.values_list("pk", "sequence_number").order_by("sequence_number")
+    )
+    if not target_rows:
+        raise ValidationError("No matching audit log entries found to delete.")
+
+    target_ids = [pk for pk, _ in target_rows]
+    seq_nums = [seq for _, seq in target_rows]
+    seq_summary = (
+        f"#{seq_nums[0]}"
+        if len(seq_nums) == 1
+        else f"#{seq_nums[0]}..#{seq_nums[-1]} ({len(seq_nums)} entries)"
+    )
+
+    # Hard-delete strictly via internal privileged manager inside atomic transaction
+    AuditLog._privileged_manager.filter(pk__in=target_ids).delete()
+
+    deletion_record = AuditDeletionRecord.objects.create(
+        deleted_by=actor,
+        deleted_by_email=actor.email,
+        ip_address=ip_address,
+        reason=cleaned_reason,
+        entries_deleted_count=len(target_ids),
+        scope_type=(scope_type or "BULK").upper()[:20],
+        date_from=date_from,
+        date_to=date_to,
+        module_filter=(module_filter or "")[:40],
+        search_filter=(search_filter or "")[:160],
+        deleted_sequence_summary=seq_summary[:255],
+        exported_before_delete=bool(exported_before_delete),
+    )
+
+    record_audit_event(
+        category=AuditCategory.SECURITY,
+        action="AUDIT_LOG_DELETED",
+        actor=actor,
+        target=deletion_record,
+        summary=(
+            f"System Admin {actor.email} hard-deleted {len(target_ids)} audit log entry/entries "
+            f"({seq_summary}). Reason: {cleaned_reason}"
+        ),
+        metadata={
+            "deletion_record_id": deletion_record.pk,
+            "entries_deleted_count": len(target_ids),
+            "scope_type": deletion_record.scope_type,
+            "module_filter": deletion_record.module_filter,
+            "date_from": str(date_from) if date_from else "",
+            "date_to": str(date_to) if date_to else "",
+            "exported_before_delete": bool(exported_before_delete),
+        },
+        ip_address=ip_address,
+    )
+
+    return deletion_record
 

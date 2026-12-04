@@ -51,6 +51,8 @@ MAINTENANCE_EXEMPT_PREFIXES = (
     "/static/",
     "/media/",
     "/admin/",
+    "/mpesa/callback/",
+    "/mpesa/c2b/",
 )
 
 FORCE_PASSWORD_EXEMPT_PREFIXES = (

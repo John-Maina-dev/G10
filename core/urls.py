@@ -10,6 +10,8 @@ urlpatterns = [
     path("", views.ConstitutionSettingListView.as_view(), name="constitution_list"),
     path("history/", views.AmendmentLogListView.as_view(), name="amendment_log"),
     path("audit-log/", views.AuditLogListView.as_view(), name="audit_log"),
+    path("audit-log/export/", views.AuditLogExportView.as_view(), name="audit_log_export"),
+    path("audit-log/delete/", views.AuditLogDeleteView.as_view(), name="audit_log_delete"),
     path("notifications/", views.NotificationListView.as_view(), name="notification_list"),
     path(
         "notifications/dropdown/",

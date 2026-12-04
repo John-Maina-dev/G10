@@ -1143,13 +1143,14 @@ def record_loan_repayment(
     payment_reference: str = "",
     source: str = RepaymentSource.DIRECT_PAYMENT,
     notes: str = "",
+    allow_automated_mpesa: bool = False,
 ) -> LoanRepayment:
     """
     Record a loan repayment using waterfall allocation (**Penalties -> Interest -> Principal**),
     linked directly to `contributions.MemberLedgerEntry`, and moving `ACTIVE`/`DEFAULTED` ->
     `CLEARED` once fully repaid.
     """
-    if not can_record_money(recorded_by):
+    if not allow_automated_mpesa and not can_record_money(recorded_by):
         raise PermissionDenied("Only the Treasurer is permitted to record loan repayments.")
 
     tx_date = payment_date or timezone.localdate()

@@ -7,9 +7,14 @@
 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
     <div>
         <h2 class="h5 fw-bold mb-1">System User Accounts</h2>
-        <p class="text-muted small mb-0">Manage email/phone login accounts, approval statuses, and constitutional officer roles.</p>
+        <p class="text-muted small mb-0">Manage email/phone login accounts, approval statuses, password reset links, archiving, and constitutional roles.</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        {% if archived_count %}
+        <a href="{% url 'accounts:user_list' %}?status=ARCHIVED" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-archive me-1"></i>Archived ({{ archived_count }})
+        </a>
+        {% endif %}
         <a href="{% url 'accounts:pending_approvals' %}" class="btn btn-outline-warning btn-sm">
             <i class="bi bi-person-check me-1"></i>Pending Approvals
             {% if pending_approvals_count %}<span class="badge text-bg-danger ms-1">{{ pending_approvals_count }}</span>{% endif %}
@@ -39,7 +44,7 @@
             <div class="col-6 col-md-3">
                 <label for="id_status" class="form-label small fw-medium mb-1">Account Status</label>
                 <select id="id_status" name="status" class="form-select form-select-sm">
-                    <option value="">All Statuses</option>
+                    <option value="">Active &amp; Non-Archived</option>
                     {% for value, label in status_choices %}
                     <option value="{{ value }}" {% if current_status == value %}selected{% endif %}>{{ label }}</option>
                     {% endfor %}
@@ -54,10 +59,21 @@
 </div>
 
 <div class="card g10-card">
+    <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="small text-muted">
+            {% if current_status == 'ARCHIVED' %}Showing archived accounts (login disabled, financial history preserved){% else %}Archived accounts are hidden by default — select "Archived" above to view or restore them.{% endif %}
+        </span>
+        <button type="button" class="btn btn-outline-danger btn-sm" id="btnBulkDeleteUsers" disabled>
+            <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedUsersCount">0</span>)
+        </button>
+    </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 small">
             <thead>
                 <tr>
+                    <th style="width: 34px;">
+                        <input type="checkbox" class="form-check-input" id="selectAllUsers" aria-label="Select all users">
+                    </th>
                     <th>Name</th>
                     <th>Email</th>
                     <th>Phone</th>
@@ -70,6 +86,11 @@
             <tbody>
                 {% for account in users %}
                 <tr>
+                    <td>
+                        {% if account.pk != user.pk %}
+                        <input type="checkbox" class="form-check-input user-row-cb" value="{{ account.pk }}" aria-label="Select {{ account.display_name }}">
+                        {% endif %}
+                    </td>
                     <td>
                         <a href="{% url 'accounts:user_detail' account.pk %}" class="fw-semibold text-decoration-none">
                             {{ account.display_name }}
@@ -102,11 +123,100 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-4">No users match your search criteria.</td>
+                    <td colspan="8" class="text-center text-muted py-4">No users match your search criteria.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+
+<!-- Bulk Delete / Archive Users Modal -->
+<div class="modal fade" id="bulkDeleteUsersModal" tabindex="-1" aria-labelledby="bulkDeleteUsersLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'accounts:user_bulk_delete' %}">
+                {% csrf_token %}
+                <div id="bulkDeleteUserHiddenIds"></div>
+                <div class="modal-header bg-danger bg-opacity-10">
+                    <h3 class="modal-title h6 fw-bold text-danger" id="bulkDeleteUsersLabel">
+                        <i class="bi bi-person-x-fill me-2"></i>Delete Selected Users
+                    </h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="alert alert-warning py-2">
+                        Selected <strong id="bulkDelUserCountLabel">0 user(s)</strong>. Accounts with <strong>no financial history</strong> will be permanently deleted. Accounts with contributions, loans, welfare, fines, investments, or ledger history are protected and will never be hard-deleted.
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="archive_if_history" value="1" id="id_archive_if_history">
+                        <label class="form-check-label" for="id_archive_if_history">
+                            Automatically <strong>Archive</strong> selected users who have financial history (disable login, preserve all records)
+                        </label>
+                    </div>
+                    <div class="mb-3">
+                        <label for="id_bulk_user_reason" class="form-label fw-semibold">Reason (required)</label>
+                        <textarea name="reason" id="id_bulk_user_reason" rows="2" class="form-control form-control-sm" required minlength="5"
+                                  placeholder="e.g., Cleanup of duplicate or unverified test accounts..."></textarea>
+                    </div>
+                    <div class="mb-1">
+                        <label for="id_bulk_user_pwd" class="form-label fw-semibold">Re-enter Your System Admin Password (required)</label>
+                        <input type="password" name="admin_password" id="id_bulk_user_pwd" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold">Confirm Deletion</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const selectAll = document.getElementById("selectAllUsers");
+    const cbs = Array.from(document.querySelectorAll(".user-row-cb"));
+    const btnBulk = document.getElementById("btnBulkDeleteUsers");
+    const countSpan = document.getElementById("selectedUsersCount");
+    const modalEl = document.getElementById("bulkDeleteUsersModal");
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+
+    function sync() {
+        const checked = cbs.filter((c) => c.checked);
+        if (countSpan) countSpan.textContent = checked.length;
+        if (btnBulk) btnBulk.disabled = checked.length === 0;
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener("change", () => {
+            cbs.forEach((c) => { c.checked = selectAll.checked; });
+            sync();
+        });
+    }
+    cbs.forEach((c) => c.addEventListener("change", sync));
+
+    if (btnBulk) {
+        btnBulk.addEventListener("click", () => {
+            const ids = cbs.filter((c) => c.checked).map((c) => c.value);
+            if (!ids.length) return;
+            document.getElementById("bulkDelUserCountLabel").textContent = ids.length + " user account(s)";
+            const holder = document.getElementById("bulkDeleteUserHiddenIds");
+            holder.innerHTML = "";
+            ids.forEach((id) => {
+                const inp = document.createElement("input");
+                inp.type = "hidden";
+                inp.name = "user_ids";
+                inp.value = id;
+                holder.appendChild(inp);
+            });
+            document.getElementById("id_bulk_user_pwd").value = "";
+            modal.show();
+        });
+    }
+})();
+</script>
 {% endblock %}

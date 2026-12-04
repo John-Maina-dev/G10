@@ -3,6 +3,7 @@
 from django.contrib import admin
 
 from core.models import (
+    AuditDeletionRecord,
     AuditLog,
     ConstitutionSetting,
     ConstitutionSettingHistory,
@@ -146,6 +147,47 @@ class AuditLogAdmin(admin.ModelAdmin):
         "sequence_number", "timestamp", "actor", "actor_email", "actor_role", "ip_address",
         "user_agent", "category", "action", "target_model", "target_pk", "target_repr",
         "summary", "metadata", "previous_hash", "entry_hash",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AuditDeletionRecord)
+class AuditDeletionRecordAdmin(admin.ModelAdmin):
+    """Strictly read-only permanent ledger of System Admin audit log deletions."""
+
+    list_display = (
+        "deleted_at",
+        "deleted_by_email",
+        "entries_deleted_count",
+        "scope_type",
+        "module_filter",
+        "ip_address",
+        "exported_before_delete",
+    )
+    list_filter = ("scope_type", "module_filter", "exported_before_delete", "deleted_at")
+    search_fields = ("deleted_by_email", "reason", "deleted_sequence_summary", "ip_address")
+    readonly_fields = (
+        "deleted_by",
+        "deleted_by_email",
+        "deleted_at",
+        "ip_address",
+        "reason",
+        "entries_deleted_count",
+        "scope_type",
+        "date_from",
+        "date_to",
+        "module_filter",
+        "search_filter",
+        "deleted_sequence_summary",
+        "exported_before_delete",
     )
 
     def has_add_permission(self, request):

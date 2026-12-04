@@ -78,7 +78,7 @@ class MemberModelTests(TestCase):
         self.assertEqual(joiner.entry_share_payment_months, 5)
 
     def test_all_member_statuses_supported(self):
-        expected = {"ACTIVE", "SUSPENDED", "RESIGNED", "EXPELLED", "DECEASED"}
+        expected = {"ACTIVE", "SUSPENDED", "RESIGNED", "EXPELLED", "DECEASED", "ARCHIVED"}
         self.assertEqual(set(MemberStatus.values), expected)
 
     def test_photo_and_signature_image_upload(self):

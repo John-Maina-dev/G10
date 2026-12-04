@@ -1,0 +1,92 @@
+{% load humanize %}
+<div class="card g10-card"
+     {% if not tx.is_terminal %}
+     hx-get="{% url 'mpesa:status_poll' tx.pk %}"
+     hx-trigger="every 3s"
+     hx-target="#mpesaStatusContainer"
+     hx-swap="innerHTML"
+     {% endif %}>
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-phone-vibrate me-2 text-success"></i>M-Pesa Transaction #{{ tx.pk }}
+        </h2>
+        <span class="badge text-bg-{{ tx.status_badge_class }} fs-6">{{ tx.get_status_display }}</span>
+    </div>
+    <div class="card-body p-4">
+        {% if tx.status == 'PENDING' or tx.status == 'INITIATED' %}
+        <div class="text-center py-3">
+            <div class="spinner-border text-success mb-3" role="status" aria-hidden="true"></div>
+            <h3 class="h5 fw-bold mb-2">Check your phone and enter your M-Pesa PIN</h3>
+            <p class="text-muted small mb-3">
+                An M-Pesa STK Push prompt for <strong>{{ CURRENCY_SYMBOL }} {{ tx.amount|floatformat:2|intcomma }}</strong>
+                has been sent to <code>{{ tx.phone_number }}</code>. This page updates automatically every 3 seconds as soon as Safaricom confirms your payment.
+            </p>
+            <form method="post" action="{% url 'mpesa:check_status' tx.pk %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Check Status Now
+                </button>
+            </form>
+        </div>
+
+        {% elif tx.status == 'SUCCESS' %}
+        <div class="alert alert-success d-flex align-items-center gap-3 mb-4">
+            <i class="bi bi-check-circle-fill fs-2"></i>
+            <div>
+                <div class="fw-bold">Payment Confirmed &amp; Automatically Recorded!</div>
+                <div class="small">
+                    M-Pesa Receipt: <strong><code>{{ tx.mpesa_receipt_number }}</code></strong> &bull;
+                    Official Receipt: <strong><code>{{ tx.official_receipt_code }}</code></strong>
+                </div>
+            </div>
+        </div>
+        {% if tx.is_advance_applied %}
+        <div class="alert alert-info py-2 small">
+            <i class="bi bi-info-circle me-1"></i>
+            An overpayment surplus of <strong>{{ CURRENCY_SYMBOL }} {{ tx.advance_amount|floatformat:2|intcomma }}</strong> has been applied as a flagged Advance Credit on your statement.
+        </div>
+        {% endif %}
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <a href="{% url 'mpesa:receipt_pdf' tx.pk %}" target="_blank" class="btn btn-g10 btn-sm">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Download Official PDF Receipt
+            </a>
+            {% if tx.member_id %}
+            <a href="{% url 'members:statement' tx.member_id %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-file-earmark-text me-1"></i>View Updated Member Statement
+            </a>
+            {% endif %}
+            <a href="{% url 'mpesa:pay' %}" class="btn btn-outline-secondary btn-sm">Make Another Payment</a>
+        </div>
+
+        {% else %}
+        <div class="alert alert-danger d-flex align-items-center gap-3 mb-4">
+            <i class="bi bi-x-octagon-fill fs-2"></i>
+            <div>
+                <div class="fw-bold">Payment {{ tx.get_status_display }}</div>
+                <div class="small">{{ tx.result_description|default:"The M-Pesa transaction did not complete." }}</div>
+            </div>
+        </div>
+        <a href="{% url 'mpesa:pay' %}" class="btn btn-g10 btn-sm mb-3">
+            <i class="bi bi-arrow-repeat me-1"></i>Try Again
+        </a>
+        {% endif %}
+
+        <dl class="row small mb-0 gy-2 border-top pt-3">
+            <dt class="col-5 text-muted">Purpose</dt>
+            <dd class="col-7 mb-0 fw-semibold">{{ tx.get_purpose_display }}</dd>
+            <dt class="col-5 text-muted">Amount</dt>
+            <dd class="col-7 mb-0 fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</dd>
+            <dt class="col-5 text-muted">Phone Number</dt>
+            <dd class="col-7 mb-0"><code>{{ tx.phone_number }}</code></dd>
+            <dt class="col-5 text-muted">Checkout Request ID</dt>
+            <dd class="col-7 mb-0"><code>{{ tx.checkout_request_id|default:"—" }}</code></dd>
+            <dt class="col-5 text-muted">M-Pesa Receipt Number</dt>
+            <dd class="col-7 mb-0"><code>{{ tx.mpesa_receipt_number|default:"Pending" }}</code></dd>
+            <dt class="col-5 text-muted">Recorded in Statement &amp; GL</dt>
+            <dd class="col-7 mb-0">
+                {% if tx.is_recorded %}<span class="badge text-bg-success">Yes (GL 1015 M-Pesa Clearing)</span>{% else %}<span class="badge text-bg-secondary">Not yet</span>{% endif %}
+            </dd>
+        </dl>
+    </div>
+</div>
+

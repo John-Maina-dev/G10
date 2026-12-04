@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}M-Pesa Payment Status | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}M-Pesa Payment Status{% endblock %}
+
+{% block content %}
+{% if mpesa_cfg.is_sandbox %}
+<div class="alert alert-warning py-2 small mb-4">
+    <i class="bi bi-cone-striped me-1"></i><strong>SANDBOX TEST TRANSACTION:</strong> Simulated via Safaricom Daraja Sandbox.
+</div>
+{% endif %}
+
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div id="mpesaStatusContainer">
+            {% include "mpesa/partials/payment_status_card.html" %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+

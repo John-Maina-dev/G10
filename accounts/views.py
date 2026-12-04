@@ -23,6 +23,7 @@ from django.views.generic import CreateView, DetailView, FormView, ListView, Tem
 
 from accounts.forms import (
     ActiveAccountPasswordResetForm,
+    AdminResetLinkSetPasswordForm,
     AdminResetPasswordForm,
     ApproveAssignRoleForm,
     CustomUserCreationForm,
@@ -32,7 +33,15 @@ from accounts.forms import (
     SelfRegistrationForm,
     UserRoleUpdateForm,
 )
-from accounts.models import AccountApprovalAction, AccountApprovalLog, AccountStatus, User, UserRole
+from accounts.models import (
+    AccountApprovalAction,
+    AccountApprovalLog,
+    AccountStatus,
+    AdminPasswordResetLink,
+    ResetLinkStatus,
+    User,
+    UserRole,
+)
 from accounts.permissions import (
     PermissionCode,
     RolePermissionRequiredMixin,
@@ -41,14 +50,25 @@ from accounts.permissions import (
 from accounts.services import (
     admin_reset_user_password,
     approve_user_account,
+    archive_user_account,
     bulk_approve_users,
+    bulk_delete_users,
     change_user_account_status,
+    complete_admin_reset_link,
+    create_admin_password_reset_link,
+    delete_account_approval_logs,
+    delete_user_account,
+    inspect_user_financial_history,
+    invalidate_user_reset_links,
     register_pending_user,
     reject_user_account,
+    resolve_admin_reset_link,
+    restore_archived_user,
     set_force_password_change,
 )
 from core.audit import record_audit_event
 from core.models import AuditCategory
+from core.system_settings_services import get_system_settings
 
 
 def _get_client_ip(request) -> str | None:
@@ -364,7 +384,21 @@ class UserDetailView(RolePermissionRequiredMixin, DetailView):
         context["approve_form"] = ApproveAssignRoleForm(target_user=target)
         context["reject_form"] = RejectAccountForm()
         context["reset_password_form"] = AdminResetPasswordForm()
-        context["approval_history"] = target.approval_history.all()
+        context["approval_history"] = list(target.approval_history.all())
+        context["financial_history"] = inspect_user_financial_history(target)
+        sys_cfg = get_system_settings()
+        allow_audit_del = bool(getattr(sys_cfg, "allow_audit_log_deletion", True))
+        context["allow_audit_log_deletion"] = allow_audit_del
+        context["can_delete_approval_trail"] = bool(
+            (self.request.user.is_superuser or self.request.user.role == UserRole.SYSTEM_ADMIN)
+            and allow_audit_del
+        )
+        reset_links = list(target.admin_reset_links.select_related("created_by")[:20])
+        context["reset_links"] = reset_links
+        context["has_active_reset_link"] = any(rl.is_usable for rl in reset_links)
+        # Pop one-time copy / WhatsApp share banner for freshly issued reset link
+        session_key = f"_g10_fresh_reset_link_{target.pk}"
+        context["fresh_reset_link"] = self.request.session.pop(session_key, None)
         return context
 
 
@@ -516,7 +550,7 @@ class UserToggleForcePasswordView(RolePermissionRequiredMixin, View):
 
 
 class UserListView(RolePermissionRequiredMixin, ListView):
-    """System Admin view to list, search, and filter all user accounts, statuses, and roles."""
+    """System Admin view to list, search, filter, and bulk-delete/archive user accounts."""
 
     model = User
     template_name = "accounts/user_list.html"
@@ -529,6 +563,13 @@ class UserListView(RolePermissionRequiredMixin, ListView):
         query = self.request.GET.get("q", "").strip()
         role = self.request.GET.get("role", "").strip()
         status = self.request.GET.get("status", "").strip().upper()
+        show_archived = self.request.GET.get("show_archived", "").strip() == "1"
+
+        if status in AccountStatus.values:
+            queryset = queryset.filter(account_status=status)
+        elif not show_archived:
+            # Hide ARCHIVED users from active lists by default (restorable via Archived filter)
+            queryset = queryset.exclude(account_status=AccountStatus.ARCHIVED)
 
         if query:
             queryset = queryset.filter(
@@ -540,8 +581,6 @@ class UserListView(RolePermissionRequiredMixin, ListView):
             )
         if role:
             queryset = queryset.filter(role=role)
-        if status in AccountStatus.values:
-            queryset = queryset.filter(account_status=status)
         return queryset
 
     def get_context_data(self, **kwargs):
@@ -553,7 +592,278 @@ class UserListView(RolePermissionRequiredMixin, ListView):
         context["current_query"] = self.request.GET.get("q", "").strip()
         context["current_role"] = self.request.GET.get("role", "").strip()
         context["current_status"] = self.request.GET.get("status", "").strip().upper()
+        context["show_archived"] = self.request.GET.get("show_archived", "").strip() == "1"
+        context["archived_count"] = User.objects.filter(account_status=AccountStatus.ARCHIVED).count()
         return context
+
+
+class UserApprovalLogDeleteView(RolePermissionRequiredMixin, View):
+    """System Admin / Super Admin POST endpoint to delete Account Approval & Status Audit Trail entries."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        scope = (request.POST.get("scope") or "bulk").strip().lower()
+        raw_log_id = (request.POST.get("log_id") or "").strip()
+        log_id = int(raw_log_id) if raw_log_id.isdigit() else None
+        raw_log_ids = request.POST.getlist("log_ids")
+        log_ids = [int(i) for i in raw_log_ids if str(i).isdigit()]
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+
+        try:
+            result = delete_account_approval_logs(
+                target_user=target,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                scope=scope,
+                log_id=log_id,
+                log_ids=log_ids,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Deleted {result['deleted_count']} entry/entries from {target.display_name}'s "
+                f"Account Approval & Status Audit Trail (Deletion Record #{result['deletion_record_id']}).",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:user_detail", pk=target.pk)
+
+
+class UserDeleteView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint to permanently delete a user with no financial history."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        try:
+            snap = delete_user_account(
+                user=target,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Permanently deleted user account {snap['full_name']} ({snap['email']}).",
+            )
+            return redirect("accounts:user_list")
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+            return redirect("accounts:user_detail", pk=target.pk)
+
+
+class UserArchiveView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint to archive a user (preserving all financial & audit history)."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        try:
+            archive_user_account(
+                user=target,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Archived {target.display_name} ({target.email}). Login is disabled and all financial records remain preserved.",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:user_detail", pk=target.pk)
+
+
+class UserRestoreView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint to restore an archived user account back to ACTIVE."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        reason = (request.POST.get("reason") or "").strip()
+        try:
+            restore_archived_user(
+                user=target,
+                actor=request.user,
+                reason=reason,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(request, f"Restored {target.display_name} from archive to ACTIVE status.")
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:user_detail", pk=target.pk)
+
+
+class UserBulkDeleteView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint for bulk deleting (or archiving on financial history) selected users."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request):
+        raw_ids = request.POST.getlist("user_ids")
+        user_ids = [int(i) for i in raw_ids if str(i).isdigit()]
+        if not user_ids:
+            messages.warning(request, "Select at least one user account first.")
+            return redirect("accounts:user_list")
+
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        archive_if_history = request.POST.get("archive_if_history") in {"1", "true", "on", "yes"}
+        try:
+            res = bulk_delete_users(
+                user_ids=user_ids,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                archive_if_history=archive_if_history,
+                ip_address=_get_client_ip(request),
+            )
+            if res["deleted"]:
+                messages.success(
+                    request,
+                    f"Permanently deleted {len(res['deleted'])} user(s): {', '.join(res['deleted'])}.",
+                )
+            if res["archived"]:
+                messages.info(
+                    request,
+                    f"Archived {len(res['archived'])} user(s) with financial history: {', '.join(res['archived'])}.",
+                )
+            if res["needs_archive"]:
+                names = ", ".join(item["email"] for item in res["needs_archive"])
+                messages.warning(
+                    request,
+                    f"Could not permanently delete {len(res['needs_archive'])} user(s) with financial history "
+                    f"({names}). Use 'Archive instead' to preserve accounting records.",
+                )
+            if res["blocked"]:
+                messages.error(request, " | ".join(res["blocked"]))
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:user_list")
+
+
+class UserSendResetLinkView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint to send or resend a single-use time-limited password reset link."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        send_email = request.POST.get("send_email", "1") != "0"
+        send_sms = request.POST.get("send_sms", "1") != "0"
+        base_url = request.build_absolute_uri("/").rstrip("/")
+        try:
+            result = create_admin_password_reset_link(
+                user=target,
+                actor=request.user,
+                base_url=base_url,
+                ip_address=_get_client_ip(request),
+                send_email=send_email,
+                send_sms=send_sms,
+            )
+            request.session[f"_g10_fresh_reset_link_{target.pk}"] = {
+                "reset_url": result["reset_url"],
+                "wa_url": result["wa_url"],
+                "expiry_hours": result["expiry_hours"],
+                "link_id": result["link"].pk,
+                "sent_via_email": result["link"].sent_via_email,
+                "sent_via_sms": result["link"].sent_via_sms,
+            }
+            messages.success(
+                request,
+                f"Single-use password reset link generated for {target.display_name} "
+                f"(valid {result['expiry_hours']}h). You can copy it or share via WhatsApp below.",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("accounts:user_detail", pk=target.pk)
+
+
+class UserInvalidateResetLinksView(RolePermissionRequiredMixin, View):
+    """System Admin POST endpoint to revoke all previous active password reset links for a user."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request, pk):
+        target = get_object_or_404(User, pk=pk)
+        count = invalidate_user_reset_links(
+            user=target,
+            actor=request.user,
+            ip_address=_get_client_ip(request),
+        )
+        if count:
+            messages.warning(
+                request,
+                f"Invalidated {count} previous password reset link(s) for {target.display_name}.",
+            )
+        else:
+            messages.info(request, "No active password reset links to invalidate.")
+        return redirect("accounts:user_detail", pk=target.pk)
+
+
+class AdminResetLinkConfirmView(View):
+    """Public single-use password reset endpoint opened by the user from an admin-sent link."""
+
+    template_name = "accounts/admin_reset_link_confirm.html"
+    invalid_template_name = "accounts/admin_reset_link_invalid.html"
+
+    def get(self, request, token):
+        link, err = resolve_admin_reset_link(
+            token,
+            ip_address=_get_client_ip(request),
+            mark_opened=True,
+        )
+        if link is None:
+            return render(request, self.invalid_template_name, {"error_message": err}, status=400)
+        form = AdminResetLinkSetPasswordForm(target_user=link.user)
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "target_user": link.user, "link": link},
+        )
+
+    def post(self, request, token):
+        link, err = resolve_admin_reset_link(
+            token,
+            ip_address=_get_client_ip(request),
+            mark_opened=False,
+        )
+        if link is None:
+            return render(request, self.invalid_template_name, {"error_message": err}, status=400)
+
+        form = AdminResetLinkSetPasswordForm(request.POST, target_user=link.user)
+        if form.is_valid():
+            try:
+                complete_admin_reset_link(
+                    raw_token=token,
+                    new_password=form.cleaned_data["new_password1"],
+                    ip_address=_get_client_ip(request),
+                )
+                messages.success(
+                    request,
+                    "Your new password has been set successfully. You may now sign in.",
+                )
+                return redirect("login")
+            except ValidationError as exc:
+                form.add_error(None, "; ".join(exc.messages))
+        return render(
+            request,
+            self.template_name,
+            {"form": form, "target_user": link.user, "link": link},
+        )
 
 
 class UserCreateView(RolePermissionRequiredMixin, CreateView):

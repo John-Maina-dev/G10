@@ -12,7 +12,12 @@
             Founding &amp; joining member registry (constitutional limit: {{ CONSTITUTION.MAX_MEMBER_LIMIT }} members, expandable by 2/3 vote).
         </p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        {% if archived_members_count %}
+        <a href="{% url 'members:list' %}?status=ARCHIVED" class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-archive me-1"></i>Archived ({{ archived_members_count }})
+        </a>
+        {% endif %}
         <a href="{% url 'reports:group_summary' %}?export=xlsx" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export
         </a>
@@ -121,4 +126,115 @@
 <div id="membersTableWrapper">
     {% include "members/_member_table.html" %}
 </div>
+
+{% if can_delete_members %}
+<!-- Super Admin Bulk Delete / Archive Members Modal -->
+<div class="modal fade" id="bulkDeleteMembersModal" tabindex="-1" aria-labelledby="bulkDeleteMembersLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'members:bulk_delete' %}">
+                {% csrf_token %}
+                <div id="bulkDeleteMemberHiddenIds"></div>
+                <div class="modal-header bg-danger bg-opacity-10">
+                    <h3 class="modal-title h6 fw-bold text-danger" id="bulkDeleteMembersLabel">
+                        <i class="bi bi-person-x-fill me-2"></i>Delete Selected Members
+                    </h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="alert alert-warning py-2">
+                        Selected <strong id="bulkDelMemberCountLabel">0 member(s)</strong>. Members with
+                        <strong>no financial or protected statutory history</strong> will be permanently deleted.
+                        Members with contributions, loans, welfare, fines, investments, or governance records are
+                        protected and will never be hard-deleted.
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="archive_if_history" value="1" id="id_member_archive_if_history">
+                        <label class="form-check-label" for="id_member_archive_if_history">
+                            Automatically <strong>Archive</strong> selected members who have financial/statutory history (hide from active list, preserve all records)
+                        </label>
+                    </div>
+                    <div class="mb-3">
+                        <label for="id_bulk_member_reason" class="form-label fw-semibold">Reason (required)</label>
+                        <textarea name="reason" id="id_bulk_member_reason" rows="2" class="form-control form-control-sm" required minlength="5"
+                                  placeholder="e.g., Removing duplicate test member profiles..."></textarea>
+                    </div>
+                    <div class="mb-1">
+                        <label for="id_bulk_member_pwd" class="form-label fw-semibold">Re-enter Your Super Admin Password (required)</label>
+                        <input type="password" name="admin_password" id="id_bulk_member_pwd" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold">Confirm Member Deletion</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if can_delete_members %}
+<script>
+(function () {
+    const wrapper = document.getElementById("membersTableWrapper");
+    const modalEl = document.getElementById("bulkDeleteMembersModal");
+    if (!wrapper || !modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+
+    function syncMemberSelection() {
+        const cbs = Array.from(wrapper.querySelectorAll(".member-row-cb"));
+        const checked = cbs.filter((cb) => cb.checked);
+        const selectAll = wrapper.querySelector("#selectAllMembers");
+        const btnBulk = wrapper.querySelector("#btnBulkDeleteMembers");
+        const countSpan = wrapper.querySelector("#selectedMembersCount");
+        if (countSpan) countSpan.textContent = checked.length;
+        if (btnBulk) btnBulk.disabled = checked.length === 0;
+        if (selectAll) {
+            selectAll.checked = cbs.length > 0 && checked.length === cbs.length;
+            selectAll.indeterminate = checked.length > 0 && checked.length < cbs.length;
+        }
+    }
+
+    wrapper.addEventListener("change", function (e) {
+        if (e.target && e.target.id === "selectAllMembers") {
+            const isChecked = e.target.checked;
+            wrapper.querySelectorAll(".member-row-cb").forEach((cb) => {
+                cb.checked = isChecked;
+            });
+            syncMemberSelection();
+        } else if (e.target && e.target.classList.contains("member-row-cb")) {
+            syncMemberSelection();
+        }
+    });
+
+    wrapper.addEventListener("click", function (e) {
+        const btn = e.target.closest("#btnBulkDeleteMembers");
+        if (!btn) return;
+        const ids = Array.from(wrapper.querySelectorAll(".member-row-cb:checked")).map((cb) => cb.value);
+        if (!ids.length) return;
+        document.getElementById("bulkDelMemberCountLabel").textContent = ids.length + " member(s)";
+        const holder = document.getElementById("bulkDeleteMemberHiddenIds");
+        holder.innerHTML = "";
+        ids.forEach((id) => {
+            const inp = document.createElement("input");
+            inp.type = "hidden";
+            inp.name = "member_ids";
+            inp.value = id;
+            holder.appendChild(inp);
+        });
+        document.getElementById("id_bulk_member_pwd").value = "";
+        modal.show();
+    });
+
+    document.body.addEventListener("htmx:afterSwap", function (e) {
+        if (e.target && e.target.id === "membersTableWrapper") {
+            syncMemberSelection();
+        }
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -78,6 +78,7 @@ LOCAL_APPS = [
     "finance.apps.FinanceConfig",
     "governance.apps.GovernanceConfig",
     "reports.apps.ReportsConfig",
+    "mpesa.apps.MpesaConfig",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + LOCAL_APPS

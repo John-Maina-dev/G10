@@ -603,11 +603,13 @@ class ImmutableAuditLogManager(models.Manager):
 
 class AuditLog(models.Model):
     """
-    Cryptographically tamper-evident, strictly immutable audit log of all sensitive G-10 actions.
+    Cryptographically tamper-evident audit log of all sensitive G-10 actions.
 
-    - Append-only: `save()` on an existing record, `delete()`, `.update()`, and `.delete()` raise `PermissionDenied`.
-    - Hash-chained: each entry stores `previous_hash` and `entry_hash = SHA-256(previous_hash + canonical payload)`,
-      allowing independent verification via `core.audit.verify_audit_log_chain()`.
+    - Direct mutations & deletes (`save()` on existing, `.delete()`, `.update()`) raise `PermissionDenied`.
+    - Authorized System Admin hard-deletions MUST go exclusively through
+      `core.audit.delete_audit_log_entries()`, which enforces password re-entry, typed reason,
+      System Settings toggle (`allow_audit_log_deletion`), and creates a permanent
+      `AuditDeletionRecord`.
     """
 
     sequence_number = models.PositiveBigIntegerField(unique=True, db_index=True)
@@ -645,6 +647,8 @@ class AuditLog(models.Model):
     entry_hash = models.CharField(max_length=64, unique=True, db_index=True)
 
     objects = ImmutableAuditLogManager()
+    # Internal manager reserved exclusively for `core.audit.delete_audit_log_entries`
+    _privileged_manager = models.Manager()
 
     class Meta:
         ordering = ["-sequence_number", "-id"]
@@ -665,6 +669,83 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.sequence_number} [{self.category}:{self.action}] {self.summary[:80]}"
+
+
+class ImmutableDeletionRecordQuerySet(models.QuerySet):
+    """Prevents any ORM `.update()` or `.delete()` against permanent `AuditDeletionRecord`s."""
+
+    def update(self, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("AuditDeletionRecord entries are permanent and cannot be modified.")
+
+    def delete(self):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("AuditDeletionRecord entries are permanent and cannot be deleted.")
+
+
+class ImmutableDeletionRecordManager(models.Manager):
+    def get_queryset(self):
+        return ImmutableDeletionRecordQuerySet(self.model, using=self._db)
+
+
+class AuditDeletionRecord(models.Model):
+    """
+    Permanent, non-deletable record of every authorized System Admin audit log deletion.
+
+    Captures who deleted logs, when, from which IP, why, how many entries were purged,
+    and what date range or module filter was targeted. Cannot be deleted from UI or ORM.
+    """
+
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_deletion_records",
+    )
+    deleted_by_email = models.CharField(max_length=254, db_index=True)
+    deleted_at = models.DateTimeField(default=timezone.now, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    reason = models.TextField()
+    entries_deleted_count = models.PositiveIntegerField()
+    scope_type = models.CharField(
+        max_length=20,
+        default="BULK",
+        help_text="SINGLE, BULK, or FILTERED",
+    )
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
+    module_filter = models.CharField(max_length=40, blank=True, default="")
+    search_filter = models.CharField(max_length=160, blank=True, default="")
+    deleted_sequence_summary = models.CharField(max_length=255, blank=True, default="")
+    exported_before_delete = models.BooleanField(default=False)
+
+    objects = ImmutableDeletionRecordManager()
+
+    class Meta:
+        ordering = ["-deleted_at", "-id"]
+        verbose_name = "Audit Deletion Record"
+        verbose_name_plural = "Audit Deletion Records"
+
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        if self.pk is not None and not kwargs.get("force_insert", False):
+            raise PermissionDenied("AuditDeletionRecord entries are permanent and cannot be modified.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("AuditDeletionRecord entries are permanent and cannot be deleted.")
+
+    def __str__(self) -> str:
+        return (
+            f"Deleted {self.entries_deleted_count} log(s) by {self.deleted_by_email} "
+            f"on {self.deleted_at:%Y-%m-%d %H:%M}"
+        )
 
 
 # Re-export singleton System Settings & related models so Django discovers them under `core`

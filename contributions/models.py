@@ -81,6 +81,7 @@ class LedgerEntryType(models.TextChoices):
     INVESTMENT_PROFIT_PAYOUT = "INVESTMENT_PROFIT_PAYOUT", "Investment Profit Distribution"
     DIVIDEND_PAYOUT = "DIVIDEND_PAYOUT", "Annual Dividend Net Payout"
     EXIT_SHARE_REFUND = "EXIT_SHARE_REFUND", "Member Exit / Dissolution Share Refund"
+    ADVANCE_CREDIT = "ADVANCE_CREDIT", "Member Advance Payment Credit"
 
 
 # Ledger entry types that contribute to a member's official Share Capital balance.

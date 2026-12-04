@@ -241,6 +241,19 @@ def can_manage_members(user) -> bool:
     return has_role_permission(user, PermissionCode.MANAGE_MEMBERS)
 
 
+def can_delete_members(user) -> bool:
+    """Strictly ONLY the Super Admin / System Admin may delete, archive, or restore member records."""
+    from accounts.models import AccountStatus
+
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+        and getattr(user, "account_status", None) == AccountStatus.ACTIVE
+        and (user.is_superuser or getattr(user, "role", None) == UserRole.SYSTEM_ADMIN)
+    )
+
+
 def can_view_member_statement(user, member) -> bool:
     """
     Members may always view their own statement.

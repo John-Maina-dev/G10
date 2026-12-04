@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Pay with M-Pesa | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Pay with M-Pesa (Lipa na M-Pesa Online){% endblock %}
+
+{% block content %}
+{% if mpesa_cfg.is_sandbox %}
+<div class="alert alert-warning d-flex align-items-center gap-2 py-2 small mb-4" role="alert">
+    <i class="bi bi-cone-striped fs-5"></i>
+    <div>
+        <strong>SANDBOX TEST MODE ACTIVE:</strong> Payments sent here use Safaricom's Daraja Sandbox and are <strong>test transactions only</strong> (no real M-Pesa funds are debited).
+    </div>
+</div>
+{% endif %}
+
+{% if no_member_profile %}
+<div class="card g10-card">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-person-exclamation fs-1 text-warning mb-3 d-block"></i>
+        <h2 class="h5 fw-bold mb-2">No Linked Member Profile</h2>
+        <p class="text-muted small mb-0">
+            Your login account is not yet linked to a G-10 member record. Please ask the System Admin or Secretary to link your account before paying via M-Pesa.
+        </p>
+    </div>
+</div>
+{% elif not mpesa_cfg.enabled %}
+<div class="card g10-card">
+    <div class="card-body text-center py-5">
+        <i class="bi bi-phone-vibrate fs-1 text-secondary mb-3 d-block"></i>
+        <h2 class="h5 fw-bold mb-2">M-Pesa Payments Temporarily Unavailable</h2>
+        <p class="text-muted small mb-0">Online M-Pesa payments are currently turned off in System Settings. Please pay via I&amp;M Bank or contact the Treasurer.</p>
+    </div>
+</div>
+{% else %}
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card g10-card">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 fw-bold mb-0">
+                    <i class="bi bi-phone-fill text-success me-2"></i>Initiate M-Pesa STK Push
+                </h2>
+                <span class="badge g10-badge-navy">{{ member.member_number }} &mdash; {{ member.full_name }}</span>
+            </div>
+            <div class="card-body">
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger py-2 small">
+                    {% for err in form.non_field_errors %}<div><i class="bi bi-exclamation-circle me-1"></i>{{ err }}</div>{% endfor %}
+                </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="id_mpesa_purpose" class="form-label small fw-semibold">Payment Purpose</label>
+                            {{ form.purpose }}
+                            {% for err in form.purpose.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 d-none" id="wrapLoan">
+                            <label for="id_mpesa_loan" class="form-label small fw-semibold">Select Active Loan</label>
+                            {{ form.loan }}
+                            {% for err in form.loan.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                            {% if not suggestions.active_loans %}
+                            <div class="form-text text-muted">You currently have no active loans with an outstanding balance.</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="col-12 d-none" id="wrapFine">
+                            <label for="id_mpesa_fine" class="form-label small fw-semibold">Select Unpaid Fine</label>
+                            {{ form.fine }}
+                            {% for err in form.fine.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                            {% if not suggestions.unpaid_fines %}
+                            <div class="form-text text-muted">You currently have no unpaid constitutional fines.</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="col-12 d-none" id="wrapProject">
+                            <label for="id_mpesa_project" class="form-label small fw-semibold">Select Investment Project</label>
+                            {{ form.project }}
+                            {% for err in form.project.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="id_mpesa_amount" class="form-label small fw-semibold">Amount ({{ CURRENCY_CODE }})</label>
+                            <div class="input-group">
+                                <span class="input-group-text">{{ CURRENCY_SYMBOL }}</span>
+                                {{ form.amount }}
+                            </div>
+                            <div class="form-text" id="amountSuggestionHint">
+                                Suggested due: <strong>{{ CURRENCY_SYMBOL }} {{ suggestions.monthly_share_due|floatformat:2|intcomma }}</strong> (max {{ CURRENCY_SYMBOL }} {{ suggestions.max_single_amount|floatformat:0|intcomma }}).
+                            </div>
+                            {% for err in form.amount.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="id_mpesa_phone" class="form-label small fw-semibold">M-Pesa Phone Number</label>
+                            {{ form.phone_number }}
+                            <div class="form-text">{{ form.phone_number.help_text }}</div>
+                            {% for err in form.phone_number.errors %}<div class="text-danger small mt-1">{{ err }}</div>{% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="mt-4 d-grid">
+                        <button type="submit" class="btn btn-success py-2 fw-semibold">
+                            <i class="bi bi-send-check me-2"></i>Pay Now with M-Pesa
+                        </button>
+                    </div>
+                </form>
+
+                <hr class="my-4">
+                <div class="small text-muted">
+                    <strong>Alternative — Direct Paybill (C2B):</strong>
+                    Paybill / Shortcode <code>{{ mpesa_cfg.business_shortcode|default:"Configure in Settings" }}</code> &bull;
+                    Account Number: <code>{{ member.member_number }}</code>. Payments with your exact member number are recorded automatically.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card g10-card mb-4">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-calculator me-2 text-primary"></i>Your Current Amounts Due</h3>
+            </div>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Monthly Share ({{ suggestions.period_year }}-{{ suggestions.period_month|stringformat:"02d" }})</span>
+                    <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ suggestions.monthly_share_due|floatformat:2|intcomma }}</strong>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Monthly Welfare</span>
+                    <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ suggestions.welfare_due|floatformat:2|intcomma }}</strong>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Entry / Joining Share Remaining</span>
+                    <strong class="g10-money">{{ CURRENCY_SYMBOL }} {{ suggestions.entry_share_due|floatformat:2|intcomma }}</strong>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Active Loans</span>
+                    <strong>{{ suggestions.active_loans|length }}</strong>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Unpaid Fines</span>
+                    <strong>{{ suggestions.unpaid_fines|length }}</strong>
+                </li>
+            </ul>
+        </div>
+
+        <div class="card g10-card">
+            <div class="card-header py-3">
+                <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Your Recent M-Pesa Payments</h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Purpose</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tx in recent_txs %}
+                        <tr>
+                            <td class="text-nowrap">{{ tx.created_at|date:"d M, H:i" }}</td>
+                            <td>
+                                {{ tx.get_purpose_display }}
+                                {% if tx.mpesa_receipt_number %}<div class="text-muted"><code>{{ tx.mpesa_receipt_number }}</code></div>{% endif %}
+                            </td>
+                            <td class="g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</td>
+                            <td><span class="badge text-bg-{{ tx.status_badge_class }}">{{ tx.get_status_display }}</span></td>
+                            <td class="text-end">
+                                <a href="{% url 'mpesa:status' tx.pk %}" class="btn btn-outline-primary btn-sm py-0 px-2">View</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">No M-Pesa payments yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if suggestions_json %}
+<script>
+(function () {
+    const data = {{ suggestions_json|safe }};
+    const purposeSel = document.getElementById("id_mpesa_purpose");
+    const loanSel = document.getElementById("id_mpesa_loan");
+    const fineSel = document.getElementById("id_mpesa_fine");
+    const projSel = document.getElementById("id_mpesa_project");
+    const amtInput = document.getElementById("id_mpesa_amount");
+    const hint = document.getElementById("amountSuggestionHint");
+    const wrapLoan = document.getElementById("wrapLoan");
+    const wrapFine = document.getElementById("wrapFine");
+    const wrapProj = document.getElementById("wrapProject");
+    if (!purposeSel) return;
+
+    function updatePurposeUI(updateAmt) {
+        const p = purposeSel.value;
+        wrapLoan.classList.toggle("d-none", p !== "LOAN_REPAYMENT");
+        wrapFine.classList.toggle("d-none", p !== "FINE");
+        wrapProj.classList.toggle("d-none", p !== "PROJECT");
+
+        let suggested = null;
+        if (p === "MONTHLY_SHARE" || p === "WELFARE" || p === "ENTRY_SHARE") {
+            suggested = data[p];
+        } else if (p === "LOAN_REPAYMENT" && loanSel && loanSel.value) {
+            suggested = data.loans[loanSel.value];
+        } else if (p === "FINE" && fineSel && fineSel.value) {
+            suggested = data.fines[fineSel.value];
+        } else if (p === "PROJECT" && projSel && projSel.value) {
+            suggested = data.projects[projSel.value];
+        }
+        if (suggested && parseFloat(suggested) > 0) {
+            if (updateAmt) amtInput.value = suggested;
+            hint.innerHTML = "Suggested due: <strong>{{ CURRENCY_SYMBOL }} " + parseFloat(suggested).toLocaleString(undefined, {minimumFractionDigits: 2}) + "</strong> (editable up to max).";
+        }
+    }
+
+    purposeSel.addEventListener("change", () => updatePurposeUI(true));
+    if (loanSel) loanSel.addEventListener("change", () => updatePurposeUI(true));
+    if (fineSel) fineSel.addEventListener("change", () => updatePurposeUI(true));
+    if (projSel) projSel.addEventListener("change", () => updatePurposeUI(true));
+    updatePurposeUI(false);
+})();
+</script>
+{% endif %}
+{% endblock %}
+

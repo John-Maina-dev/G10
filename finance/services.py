@@ -171,13 +171,15 @@ def collect_fine_payment(
     payment_method: str = PaymentMethod.BANK_DEPOSIT,
     payment_reference: str = "",
     notes: str = "",
+    allow_automated_mpesa: bool = False,
 ) -> FinePayment:
     """
     Collect payment against a constitutional fine and post to `MemberLedgerEntry`.
 
-    STRICT RBAC: Only the Treasurer (`can_record_money`) may collect money.
+    STRICT RBAC: Only the Treasurer (`can_record_money`) may collect money
+    (unless `allow_automated_mpesa=True` from the verified Daraja callback processor).
     """
-    if not can_record_money(collected_by):
+    if not allow_automated_mpesa and not can_record_money(collected_by):
         raise PermissionDenied("Only the Treasurer is permitted to collect fine payments.")
 
     tx_date = payment_date or timezone.localdate()

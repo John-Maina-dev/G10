@@ -4,11 +4,12 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q, Sum
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.views import View
 from django.views.generic import (
     CreateView,
     DeleteView,
@@ -20,6 +21,7 @@ from django.views.generic import (
 from accounts.permissions import (
     PermissionCode,
     RolePermissionRequiredMixin,
+    can_delete_members,
     can_manage_members,
     can_manage_next_of_kin,
     can_record_money,
@@ -39,7 +41,21 @@ from investments.services import get_member_investments_summary
 from loans.services import get_member_loan_summary
 from members.forms import MemberForm, NextOfKinForm
 from members.models import Member, MemberStatus, MembershipType, NextOfKin
+from members.services import (
+    archive_member_record,
+    bulk_delete_members,
+    delete_member_record,
+    inspect_member_history,
+    restore_archived_member,
+)
 from welfare.services import get_member_welfare_summary
+
+
+def _get_client_ip(request) -> str | None:
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR")
 
 
 class MemberListView(RolePermissionRequiredMixin, ListView):
@@ -107,6 +123,9 @@ class MemberListView(RolePermissionRequiredMixin, ListView):
             queryset = queryset.filter(q_filter)
         if status in MemberStatus.values:
             queryset = queryset.filter(status=status)
+        else:
+            # Hide ARCHIVED members from active directory by default (viewable via Archived filter)
+            queryset = queryset.exclude(status=MemberStatus.ARCHIVED)
         if membership_type in MembershipType.values:
             queryset = queryset.filter(membership_type=membership_type)
         order_field = self.ALLOWED_SORTS.get(sort, "member_number")
@@ -124,16 +143,27 @@ class MemberListView(RolePermissionRequiredMixin, ListView):
         context["current_sort"] = self.request.GET.get("sort", "member_number").strip()
         if self.request.headers.get("HX-Request") != "true":
             counts = Member.objects.aggregate(
-                total=Count("id"),
+                total=Count("id", filter=~Q(status=MemberStatus.ARCHIVED)),
                 active=Count("id", filter=Q(status=MemberStatus.ACTIVE)),
-                founding=Count("id", filter=Q(membership_type=MembershipType.FOUNDING)),
-                joining=Count("id", filter=Q(membership_type=MembershipType.JOINING)),
+                founding=Count(
+                    "id",
+                    filter=Q(membership_type=MembershipType.FOUNDING)
+                    & ~Q(status=MemberStatus.ARCHIVED),
+                ),
+                joining=Count(
+                    "id",
+                    filter=Q(membership_type=MembershipType.JOINING)
+                    & ~Q(status=MemberStatus.ARCHIVED),
+                ),
+                archived=Count("id", filter=Q(status=MemberStatus.ARCHIVED)),
             )
             context["total_members_count"] = counts["total"]
             context["active_members_count"] = counts["active"]
             context["founding_members_count"] = counts["founding"]
             context["joining_members_count"] = counts["joining"]
+            context["archived_members_count"] = counts["archived"]
         context["can_manage_members"] = can_manage_members(self.request.user)
+        context["can_delete_members"] = can_delete_members(self.request.user)
         context["can_view_all_id_numbers"] = can_view_all_id_numbers(self.request.user)
         return context
 
@@ -166,6 +196,10 @@ class MemberDetailView(RolePermissionRequiredMixin, DetailView):
         context["page_title"] = f"Member Profile — {member.full_name}"
         context["active_nav"] = "members"
         context["can_manage_members"] = can_manage_members(user)
+        can_del = can_delete_members(user)
+        context["can_delete_members"] = can_del
+        if can_del:
+            context["member_history"] = inspect_member_history(member)
         context["can_view_statement"] = can_view_member_statement(user, member)
         context["can_view_id_number"] = can_view_id
         context["displayed_id_number"] = member.id_number if can_view_id else member.masked_id_number
@@ -243,6 +277,154 @@ class MemberUpdateView(RolePermissionRequiredMixin, UpdateView):
         context["active_nav"] = "members"
         context["is_create"] = False
         return context
+
+
+# =============================================================================
+# Super Admin / System Admin Member Deletion, Archiving & Restoration Views
+# =============================================================================
+
+
+class SuperAdminMemberDeleteMixin(LoginRequiredMixin):
+    """Enforces that strictly ONLY a Super Admin / System Admin may delete/archive/restore members."""
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not can_delete_members(request.user):
+            raise PermissionDenied(
+                "Only an active Super Admin / System Admin may delete, archive, or restore member records."
+            )
+        return super().dispatch(request, *args, **kwargs)
+
+
+class MemberDeleteView(SuperAdminMemberDeleteMixin, View):
+    """Super Admin POST endpoint to permanently delete a member with no financial/protected history."""
+
+    def post(self, request, pk):
+        member = get_object_or_404(Member.objects.select_related("user"), pk=pk)
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        also_delete_user = request.POST.get("also_delete_user") in {"1", "true", "on", "yes"}
+        try:
+            snap = delete_member_record(
+                member=member,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                also_delete_user=also_delete_user,
+                ip_address=_get_client_ip(request),
+            )
+            msg = f"Permanently deleted member {snap['member_number']} ({snap['full_name']})."
+            if snap.get("linked_user_deleted"):
+                msg += f" Linked user account ({snap['linked_user_email']}) was also deleted."
+            messages.success(request, msg)
+            if snap.get("linked_user_preserved_reason"):
+                messages.warning(
+                    request,
+                    f"Member deleted, but linked user account ({snap['linked_user_email']}) was preserved: "
+                    f"{snap['linked_user_preserved_reason']}",
+                )
+            return redirect("members:list")
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+            return redirect("members:detail", pk=member.pk)
+
+
+class MemberArchiveView(SuperAdminMemberDeleteMixin, View):
+    """Super Admin POST endpoint to archive a member while preserving financial & statutory records."""
+
+    def post(self, request, pk):
+        member = get_object_or_404(Member.objects.select_related("user"), pk=pk)
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        archive_linked_user = request.POST.get("archive_linked_user", "1") in {"1", "true", "on", "yes"}
+        try:
+            archive_member_record(
+                member=member,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                archive_linked_user=archive_linked_user,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Archived member {member.member_number} ({member.full_name}). "
+                f"Hidden from active lists while all financial & constitutional records remain preserved.",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("members:detail", pk=member.pk)
+
+
+class MemberRestoreView(SuperAdminMemberDeleteMixin, View):
+    """Super Admin POST endpoint to restore an archived member back to ACTIVE status."""
+
+    def post(self, request, pk):
+        member = get_object_or_404(Member.objects.select_related("user"), pk=pk)
+        reason = (request.POST.get("reason") or "").strip()
+        restore_linked_user = request.POST.get("restore_linked_user") in {"1", "true", "on", "yes"}
+        try:
+            restore_archived_member(
+                member=member,
+                actor=request.user,
+                reason=reason,
+                restore_linked_user=restore_linked_user,
+                ip_address=_get_client_ip(request),
+            )
+            messages.success(
+                request,
+                f"Restored archived member {member.member_number} ({member.full_name}) to ACTIVE status.",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("members:detail", pk=member.pk)
+
+
+class MemberBulkDeleteView(SuperAdminMemberDeleteMixin, View):
+    """Super Admin POST endpoint for bulk deleting (or archiving on protected history) selected members."""
+
+    def post(self, request):
+        raw_ids = request.POST.getlist("member_ids")
+        member_ids = [int(i) for i in raw_ids if str(i).isdigit()]
+        if not member_ids:
+            messages.warning(request, "Select at least one member first.")
+            return redirect("members:list")
+
+        password = request.POST.get("admin_password") or ""
+        reason = request.POST.get("reason") or ""
+        archive_if_history = request.POST.get("archive_if_history") in {"1", "true", "on", "yes"}
+        try:
+            res = bulk_delete_members(
+                member_ids=member_ids,
+                actor=request.user,
+                password=password,
+                reason=reason,
+                archive_if_history=archive_if_history,
+                ip_address=_get_client_ip(request),
+            )
+            if res["deleted"]:
+                messages.success(
+                    request,
+                    f"Permanently deleted {len(res['deleted'])} member(s): {', '.join(res['deleted'])}.",
+                )
+            if res["archived"]:
+                messages.info(
+                    request,
+                    f"Archived {len(res['archived'])} member(s) with protected history: {', '.join(res['archived'])}.",
+                )
+            if res["needs_archive"]:
+                names = ", ".join(item["label"] for item in res["needs_archive"])
+                messages.warning(
+                    request,
+                    f"Could not permanently delete {len(res['needs_archive'])} member(s) with financial or "
+                    f"statutory history ({names}). Enable 'Archive instead' to preserve accounting records.",
+                )
+            if res["blocked"]:
+                messages.error(request, " | ".join(res["blocked"]))
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect("members:list")
 
 
 # =============================================================================

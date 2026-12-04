@@ -333,18 +333,20 @@ def record_project_member_contribution(
     payment_method: str = PaymentMethod.BANK_DEPOSIT,
     payment_reference: str = "",
     notes: str = "",
+    allow_automated_mpesa: bool = False,
 ) -> ProjectMemberContribution:
     """
     Record a member's contribution toward an investment project (standard Ksh 500,000).
 
     Enforces:
-    - STRICT RBAC: Only the Treasurer (`can_record_money`) may record money.
+    - STRICT RBAC: Only the Treasurer (`can_record_money`) may record money
+      (unless `allow_automated_mpesa=True` from verified Daraja callback).
     - Active/Suspended member only; cannot contribute to Cancelled or Completed projects.
     - STRICT 20% CAP: member's resulting total holding cannot exceed
       `max_member_holding_pct` (20%) of the project sum (`max(target_capital, start_threshold, new_total)`).
     - Posts `INVESTMENT_CONTRIBUTION` to `MemberLedgerEntry` (strictly excluded from share capital).
     """
-    if not can_record_money(received_by):
+    if not allow_automated_mpesa and not can_record_money(received_by):
         raise PermissionDenied(
             "Only the Treasurer is permitted to record member investment contributions."
         )

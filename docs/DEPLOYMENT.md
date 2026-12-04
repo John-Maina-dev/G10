@@ -325,3 +325,39 @@ python manage.py shell -c "from core.audit import verify_audit_log_chain; print(
 ```
 Confirm `is_valid: True` and `broken_ids: []`.
 
+
+---
+
+## 11. Safaricom Daraja M-Pesa STK Push & C2B on cPanel (Passenger + MySQL)
+
+This integration requires **zero Celery, Redis, Node, or WebSockets**. It uses Python's standard library (`urllib`), Django's file/database cache for OAuth bearer tokens, HTMX polling on the browser, and a single lightweight cPanel cron job.
+
+### 11.1 HTTPS Requirement & Secret Callback URLs
+Safaricom Daraja strictly requires valid **HTTPS (TLS)** with a publicly trusted SSL certificate (AutoSSL / Let's Encrypt on cPanel) and **does not follow HTTP 301/302 redirects** on webhooks.
+
+Set **Callback Base URL** in **System Settings → M-Pesa (Daraja)** (`/settings/?tab=mpesa`) to your exact canonical HTTPS origin (e.g. `https://g10.example.or.ke`, without trailing slash). The system auto-generates a strong encrypted `<SECRET_TOKEN>` and builds three protected callback endpoints:
+- **STK Push Callback**: `https://g10.example.or.ke/mpesa/callback/<SECRET_TOKEN>/`
+- **C2B Validation URL**: `https://g10.example.or.ke/mpesa/c2b/validate/<SECRET_TOKEN>/`
+- **C2B Confirmation URL**: `https://g10.example.or.ke/mpesa/c2b/confirm/<SECRET_TOKEN>/`
+
+Optionally populate **Allowed Safaricom IPs** in `/settings/?tab=mpesa` (official Safaricom Daraja callback IP list is documented in `.env.example`).
+
+### 11.2 Registering on the Safaricom Daraja Portal
+1. Create an account and app on [developer.safaricom.co.ke](https://developer.safaricom.co.ke/) enabling **Lipa na M-Pesa Sandbox** (or **Go Live** for production) and **M-Pesa Express / C2B**.
+2. Copy **Consumer Key**, **Consumer Secret**, **Business Shortcode** (`174379` in sandbox; your Paybill/Till in production), and **Lipa na M-Pesa Online Passkey** into **System Settings → M-Pesa (Daraja)** (`/settings/?tab=mpesa`) and click **Save M-Pesa Settings**.
+3. Click **Test Daraja Connection** to confirm OAuth bearer token retrieval & caching.
+4. For Direct Paybill (C2B) payments made outside the portal, click **Register C2B URLs with Safaricom** right on the M-Pesa Settings tab (registers both Validation & Confirmation URLs with your secret token).
+5. In **Production**, switch Environment to `Production`, complete Safaricom Go-Live verification, and verify that the orange **SANDBOX TEST MODE** banner disappears.
+
+### 11.3 cPanel Cron Jobs (No Celery Required)
+In **cPanel → Cron Jobs**, add the M-Pesa STK Query fallback job every 5 minutes (replaces missing callbacks and times out stale prompts):
+
+```cron
+# Poll Daraja STK Push Query API for pending payments & time out stale prompts (every 5 minutes)
+*/5 * * * * /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py check_pending_mpesa >> /home/<cpanel_user>/logs/cron_mpesa.log 2>&1
+
+# Existing daily backup, reminders & monthly penalty jobs on cPanel
+0 2 * * * /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py backup_g10 --output-dir /home/<cpanel_user>/backups --include-media --include-json-fixture --verify --keep 30 >> /home/<cpanel_user>/logs/cron_backup.log 2>&1
+0 8 * * * /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py send_g10_reminders >> /home/<cpanel_user>/logs/cron_reminders.log 2>&1
+0 6 1 * * /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py assess_contribution_defaults && /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py assess_loan_penalties && /home/<cpanel_user>/virtualenv/g10/3.12/bin/python /home/<cpanel_user>/g10/manage.py flag_agm_loan_arrears >> /home/<cpanel_user>/logs/cron_penalties.log 2>&1
+```

@@ -222,6 +222,7 @@ def register_cache_invalidation_signals() -> None:
         ("investments", "MainToProjectTransfer"),
         ("investments", "ProjectCashflow"),
         ("investments", "ProfitDistribution"),
+        ("mpesa", "MpesaTransaction"),
     ]
     for app_label, model_name in dashboard_models:
         try:

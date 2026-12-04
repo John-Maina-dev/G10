@@ -273,14 +273,16 @@ def record_contribution_payment(
     welfare_amount: Decimal = ZERO,
     penalty_amount: Decimal = ZERO,
     notes: str = "",
+    allow_automated_mpesa: bool = False,
 ) -> ContributionReceipt:
     """
     Record a member's contribution payment, update schedules/obligations, write
     immutable `MemberLedgerEntry` rows, and issue a numbered `ContributionReceipt`.
 
-    STRICT RBAC: Only the Treasurer (`can_record_money(recorded_by)`) may invoke this.
+    STRICT RBAC: Only the Treasurer (`can_record_money(recorded_by)`) may invoke this
+    (unless `allow_automated_mpesa=True` from the verified Daraja callback processor).
     """
-    if not can_record_money(recorded_by):
+    if not allow_automated_mpesa and not can_record_money(recorded_by):
         raise PermissionDenied("Only the Treasurer is permitted to record money.")
 
     tx_date = payment_date or timezone.localdate()

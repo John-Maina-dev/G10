@@ -1,0 +1,34 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="{{ SYS_DEFAULT_THEME_ATTR|default:'light' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Reset Link Unavailable | {{ GROUP_NAME }}</title>
+    <link rel="icon" href="{{ SYS_FAVICON_URL }}">
+    <link href="{% static 'vendor/fonts/inter/inter.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet">
+    <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet">
+    <link href="{% static 'css/g10.min.css' %}" rel="stylesheet">
+    <style>:root { --g10-navy: {{ SYS.primary_color|default:"#0B1F4D" }}; --g10-accent: {{ SYS.secondary_color|default:"#2563EB" }}; }</style>
+</head>
+<body class="g10-login-body d-flex align-items-center justify-content-center p-3">
+<div class="card g10-card g10-login-card w-100 text-center" style="max-width: 460px;">
+    <div class="card-body p-4 p-md-5">
+        <img src="{{ SYS_LOGO_URL }}" alt="{{ GROUP_NAME }}" width="60" height="60" class="mb-3" style="object-fit: contain;">
+        <div class="mb-3">
+            <span class="badge text-bg-danger px-3 py-2">
+                <i class="bi bi-link-45deg me-1"></i>Reset Link Unavailable
+            </span>
+        </div>
+        <h1 class="h5 fw-bold mb-2">Unable to Reset Password</h1>
+        <p class="text-muted small mb-4">{{ error_message }}</p>
+        <div class="d-grid gap-2">
+            <a href="{% url 'password_reset' %}" class="btn btn-outline-primary btn-sm">Request via Forgot Password</a>
+            <a href="{% url 'login' %}" class="btn btn-g10 btn-sm">Back to Sign In</a>
+        </div>
+    </div>
+</div>
+</body>
+</html>
+

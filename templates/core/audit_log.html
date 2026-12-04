@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Immutable Audit Log | {{ GROUP_NAME }}{% endblock %}
-{% block page_heading %}Immutable System Audit Log (SHA-256 Hash-Chained){% endblock %}
+{% block title %}Security Audit Log | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}System Audit Log (SHA-256 Hash-Chained){% endblock %}
 
 {% block content %}
-<div class="card g10-card bg-white mb-4">
+<div class="card g10-card mb-4">
     <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div>
             <h2 class="h4 fw-bold mb-1">
-                <i class="bi bi-shield-lock text-success me-2"></i>Immutable Audit Trail of Sensitive Actions
+                <i class="bi bi-shield-lock text-success me-2"></i>Audit Trail of Sensitive Actions
             </h2>
             <p class="small text-muted mb-0">
-                Append-only, tamper-evident log covering authentication, role changes, confidential Next of Kin access, money recording, loans, signatories, and governance votes.
+                Tamper-evident SHA-256 log covering authentication, role changes, confidential Next of Kin access, money recording, loans, M-Pesa payments, signatories, and governance votes.
             </p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
             {% if chain_status.is_valid %}
             <span class="badge text-bg-success py-2 px-3">
-                <i class="bi bi-patch-check-fill me-1"></i>Hash Chain Verified ({{ chain_status.checked_count }} entries intact)
+                <i class="bi bi-patch-check-fill me-1"></i>Hash Chain Verified ({{ chain_status.checked_count }} entries intact{% if chain_status.deletion_batches_count %} &bull; {{ chain_status.deletion_batches_count }} authorized purge(s){% endif %})
             </span>
             {% else %}
             <span class="badge text-bg-danger py-2 px-3">
@@ -27,11 +27,87 @@
     </div>
 </div>
 
-<div class="card g10-card bg-white mb-4">
+<!-- Tabs: Audit Log Entries vs Permanent Deletion History -->
+<ul class="nav nav-tabs mb-4" role="tablist">
+    <li class="nav-item" role="presentation">
+        <a class="nav-link {% if active_tab == 'entries' %}active fw-semibold{% endif %}"
+           href="{% url 'core:audit_log' %}?tab=entries">
+            <i class="bi bi-list-ul me-1"></i>Audit Log Entries
+            <span class="badge text-bg-secondary ms-1">{{ filtered_count }}</span>
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link {% if active_tab == 'deletions' %}active fw-semibold{% endif %}"
+           href="{% url 'core:audit_log' %}?tab=deletions">
+            <i class="bi bi-trash3 me-1 text-danger"></i>Deletion History (Permanent)
+            <span class="badge text-bg-{% if deletion_records_count %}danger{% else %}secondary{% endif %} ms-1">{{ deletion_records_count }}</span>
+        </a>
+    </li>
+</ul>
+
+{% if active_tab == 'deletions' %}
+<!-- Permanent, Non-Deletable Deletion History Tab -->
+<div class="card g10-card">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-shield-exclamation text-danger me-2"></i>Permanent Audit Deletion History</h3>
+            <small class="text-muted">Every authorized System Admin deletion is permanently logged here and cannot be deleted from the UI or ORM.</small>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>When</th>
+                    <th>Deleted By</th>
+                    <th>IP Address</th>
+                    <th>Count</th>
+                    <th>Scope &amp; Filter</th>
+                    <th>Sequence Summary</th>
+                    <th>Exported?</th>
+                    <th>Reason</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in deletion_records %}
+                <tr>
+                    <td class="text-nowrap">{{ rec.deleted_at|date:"d M Y H:i:s" }}</td>
+                    <td class="fw-semibold">{{ rec.deleted_by_email }}</td>
+                    <td><code>{{ rec.ip_address|default:"—" }}</code></td>
+                    <td><span class="badge text-bg-danger">{{ rec.entries_deleted_count }}</span></td>
+                    <td>
+                        <span class="badge text-bg-light border text-dark">{{ rec.scope_type }}</span>
+                        {% if rec.module_filter %}<span class="badge text-bg-primary bg-opacity-10 text-primary">{{ rec.module_filter }}</span>{% endif %}
+                        {% if rec.date_from or rec.date_to %}
+                        <div class="text-muted">{{ rec.date_from|default:"Start" }} &rarr; {{ rec.date_to|default:"Now" }}</div>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ rec.deleted_sequence_summary|default:"—" }}</code></td>
+                    <td>
+                        {% if rec.exported_before_delete %}
+                        <span class="badge text-bg-success">Yes</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">No</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ rec.reason }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No audit log entries have ever been deleted.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+<!-- Filter & Export Bar -->
+<div class="card g10-card mb-4">
     <div class="card-body py-3">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-4">
-                <label class="form-label small mb-1">Category</label>
+            <input type="hidden" name="tab" value="entries">
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Module / Category</label>
                 <select name="category" class="form-select form-select-sm">
                     <option value="">All Categories</option>
                     {% for val, label in category_choices %}
@@ -39,23 +115,70 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-5">
-                <label class="form-label small mb-1">Search actor, action, or summary</label>
-                <input type="text" name="q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="e.g., NOK, LOGIN_FAILED, ROLE, VOUCHER...">
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">From Date</label>
+                <input type="date" name="date_from" value="{{ current_date_from }}" class="form-control form-control-sm">
             </div>
-            <div class="col-md-3 d-flex gap-2">
+            <div class="col-6 col-md-2">
+                <label class="form-label small mb-1">To Date</label>
+                <input type="date" name="date_to" value="{{ current_date_to }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small mb-1">Search actor, action, or summary</label>
+                <input type="text" name="q" value="{{ current_query }}" class="form-control form-control-sm" placeholder="e.g., LOGIN, NOK, MPESA...">
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-g10 btn-sm flex-grow-1">Filter</button>
                 <a href="{% url 'core:audit_log' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
             </div>
         </form>
+
+        <hr class="my-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary btn-sm"
+                   href="{% url 'core:audit_log_export' %}?format=csv&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">
+                    <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                </a>
+                <a class="btn btn-outline-success btn-sm"
+                   href="{% url 'core:audit_log_export' %}?format=xlsx&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                </a>
+            </div>
+
+            {% if can_delete_audit_logs %}
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btnBulkDeleteAudit" disabled>
+                    <i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedAuditCount">0</span>)
+                </button>
+                <button type="button"
+                        class="btn btn-danger btn-sm"
+                        id="btnFilteredDeleteAudit"
+                        {% if not filtered_count %}disabled{% endif %}
+                        data-filtered-count="{{ filtered_count }}">
+                    <i class="bi bi-funnel-fill me-1"></i>Delete Filtered ({{ filtered_count }})
+                </button>
+            </div>
+            {% elif is_system_admin and not allow_audit_log_deletion %}
+            <span class="badge text-bg-secondary py-2 px-3">
+                <i class="bi bi-lock me-1"></i>Audit log deletion disabled in System Settings &rarr; Security
+            </span>
+            {% endif %}
+        </div>
     </div>
 </div>
 
-<div class="card g10-card bg-white">
+<!-- Entries Table -->
+<div class="card g10-card">
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 small">
-            <thead class="table-light">
+            <thead>
                 <tr>
+                    {% if can_delete_audit_logs %}
+                    <th style="width: 34px;">
+                        <input type="checkbox" class="form-check-input" id="selectAllAudit" aria-label="Select all entries on this page">
+                    </th>
+                    {% endif %}
                     <th>Seq</th>
                     <th>Timestamp</th>
                     <th>Category</th>
@@ -64,11 +187,19 @@
                     <th>IP</th>
                     <th>Summary</th>
                     <th>SHA-256</th>
+                    {% if can_delete_audit_logs %}
+                    <th class="text-end">Action</th>
+                    {% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for e in entries %}
                 <tr>
+                    {% if can_delete_audit_logs %}
+                    <td>
+                        <input type="checkbox" class="form-check-input audit-entry-cb" value="{{ e.pk }}" aria-label="Select entry #{{ e.sequence_number }}">
+                    </td>
+                    {% endif %}
                     <td><code>#{{ e.sequence_number }}</code></td>
                     <td class="text-nowrap">{{ e.timestamp|date:"d M Y H:i:s" }}</td>
                     <td><span class="badge text-bg-light border text-dark">{{ e.get_category_display }}</span></td>
@@ -80,13 +211,179 @@
                     <td><code>{{ e.ip_address|default:"—" }}</code></td>
                     <td>{{ e.summary }}</td>
                     <td><code title="{{ e.entry_hash }}">{{ e.entry_hash|slice:":12" }}…</code></td>
+                    {% if can_delete_audit_logs %}
+                    <td class="text-end">
+                        <button type="button"
+                                class="btn btn-outline-danger btn-sm py-0 px-2 btn-single-delete-audit"
+                                data-entry-id="{{ e.pk }}"
+                                data-entry-seq="#{{ e.sequence_number }}"
+                                title="Delete entry #{{ e.sequence_number }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                    {% endif %}
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-center text-muted py-4">No audit log entries match your filters.</td></tr>
+                <tr><td colspan="{% if can_delete_audit_logs %}10{% else %}8{% endif %}" class="text-center text-muted py-4">No audit log entries match your filters.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% if is_paginated %}
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+        <span class="text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ filtered_count }} entries)</span>
+        <div class="btn-group btn-group-sm">
+            {% if page_obj.has_previous %}
+            <a class="btn btn-outline-secondary" href="?tab=entries&page={{ page_obj.previous_page_number }}&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">Previous</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a class="btn btn-outline-secondary" href="?tab=entries&page={{ page_obj.next_page_number }}&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}">Next</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 </div>
+
+{% if can_delete_audit_logs %}
+<!-- Password-Protected Hard Delete Confirmation Modal (System Admin Only) -->
+<div class="modal fade" id="auditDeleteModal" tabindex="-1" aria-labelledby="auditDeleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="{% url 'core:audit_log_delete' %}" id="auditDeleteForm">
+                {% csrf_token %}
+                <input type="hidden" name="scope" id="auditDelScope" value="bulk">
+                <input type="hidden" name="entry_id" id="auditDelSingleId" value="">
+                <input type="hidden" name="category" value="{{ current_category }}">
+                <input type="hidden" name="date_from" value="{{ current_date_from }}">
+                <input type="hidden" name="date_to" value="{{ current_date_to }}">
+                <input type="hidden" name="q" value="{{ current_query }}">
+                <div id="auditDelBulkHiddenIds"></div>
+
+                <div class="modal-header bg-danger bg-opacity-10">
+                    <h3 class="modal-title h6 fw-bold text-danger" id="auditDeleteModalLabel">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Permanent Audit Log Deletion
+                    </h3>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="alert alert-danger py-2 mb-3">
+                        You are about to permanently hard-delete <strong id="auditDelCountText">0 entry/entries</strong>.
+                        This action cannot be undone and will create a permanent, non-deletable record in <strong>Deletion History</strong>.
+                    </div>
+
+                    <div class="p-2 rounded border bg-light mb-3">
+                        <div class="fw-semibold mb-1"><i class="bi bi-download me-1"></i>Recommended: Export Logs Before Deleting</div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <a class="btn btn-outline-primary btn-sm"
+                               target="_blank"
+                               href="{% url 'core:audit_log_export' %}?format=csv&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}"
+                               onclick="document.getElementById('id_exported_before_delete').checked = true;">
+                                <i class="bi bi-filetype-csv me-1"></i>Download CSV Backup
+                            </a>
+                            <a class="btn btn-outline-success btn-sm"
+                               target="_blank"
+                               href="{% url 'core:audit_log_export' %}?format=xlsx&category={{ current_category|urlencode }}&date_from={{ current_date_from|urlencode }}&date_to={{ current_date_to|urlencode }}&q={{ current_query|urlencode }}"
+                               onclick="document.getElementById('id_exported_before_delete').checked = true;">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Download Excel Backup
+                            </a>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="exported_before_delete" value="1" id="id_exported_before_delete">
+                            <label class="form-check-label" for="id_exported_before_delete">
+                                I have exported / archived a backup copy of these logs
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="id_audit_del_reason" class="form-label fw-semibold">Reason for Deletion (required)</label>
+                        <textarea name="reason" id="id_audit_del_reason" rows="2" class="form-control form-control-sm" required minlength="5"
+                                  placeholder="e.g., Annual log retention purge after archiving FY 2025 export..."></textarea>
+                    </div>
+                    <div class="mb-1">
+                        <label for="id_audit_del_password" class="form-label fw-semibold">Re-enter Your System Admin Password (required)</label>
+                        <input type="password" name="admin_password" id="id_audit_del_password" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-semibold">
+                        <i class="bi bi-trash-fill me-1"></i>Permanently Delete Logs
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endif %}
 {% endblock %}
 
+{% block extra_js %}
+{% if can_delete_audit_logs and active_tab == 'entries' %}
+<script>
+(function () {
+    const selectAll = document.getElementById("selectAllAudit");
+    const cbs = Array.from(document.querySelectorAll(".audit-entry-cb"));
+    const btnBulk = document.getElementById("btnBulkDeleteAudit");
+    const btnFiltered = document.getElementById("btnFilteredDeleteAudit");
+    const countSpan = document.getElementById("selectedAuditCount");
+    const modalEl = document.getElementById("auditDeleteModal");
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+
+    function syncSelected() {
+        const checked = cbs.filter((c) => c.checked);
+        if (countSpan) countSpan.textContent = checked.length;
+        if (btnBulk) btnBulk.disabled = checked.length === 0;
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener("change", function () {
+            cbs.forEach((c) => { c.checked = selectAll.checked; });
+            syncSelected();
+        });
+    }
+    cbs.forEach((c) => c.addEventListener("change", syncSelected));
+
+    function openDeleteModal(scope, countLabel, singleId, bulkIds) {
+        document.getElementById("auditDelScope").value = scope;
+        document.getElementById("auditDelSingleId").value = singleId || "";
+        document.getElementById("auditDelCountText").textContent = countLabel;
+        const container = document.getElementById("auditDelBulkHiddenIds");
+        container.innerHTML = "";
+        (bulkIds || []).forEach((id) => {
+            const inp = document.createElement("input");
+            inp.type = "hidden";
+            inp.name = "entry_ids";
+            inp.value = id;
+            container.appendChild(inp);
+        });
+        document.getElementById("id_audit_del_password").value = "";
+        modal.show();
+    }
+
+    document.querySelectorAll(".btn-single-delete-audit").forEach((btn) => {
+        btn.addEventListener("click", function () {
+            openDeleteModal("single", "1 audit log entry (" + btn.dataset.entrySeq + ")", btn.dataset.entryId, []);
+        });
+    });
+
+    if (btnBulk) {
+        btnBulk.addEventListener("click", function () {
+            const ids = cbs.filter((c) => c.checked).map((c) => c.value);
+            if (!ids.length) return;
+            openDeleteModal("bulk", ids.length + " selected audit log entry/entries", "", ids);
+        });
+    }
+
+    if (btnFiltered) {
+        btnFiltered.addEventListener("click", function () {
+            const cnt = btnFiltered.dataset.filteredCount || "0";
+            openDeleteModal("filtered", cnt + " audit log entry/entries matching your current filter", "", []);
+        });
+    }
+})();
+</script>
+{% endif %}
+{% endblock %}

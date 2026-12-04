@@ -227,12 +227,14 @@ class SecuritySettingsForm(_SecretPreservingModelForm):
             "password_require_uppercase",
             "password_require_digit",
             "password_require_special",
+            "password_reset_link_expiry_hours",
             "session_timeout_minutes",
             "login_max_attempts",
             "login_lockout_minutes",
             "two_factor_placeholder_enabled",
             "allowed_email_domains",
             "ip_logging_enabled",
+            "allow_audit_log_deletion",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -242,6 +244,42 @@ class SecuritySettingsForm(_SecretPreservingModelForm):
 
     def clean_require_admin_approval(self):
         return True
+
+
+class MpesaSettingsForm(_SecretPreservingModelForm):
+    SECRET_FIELDS = ("mpesa_consumer_secret", "mpesa_passkey", "mpesa_callback_secret")
+
+    class Meta:
+        model = SystemSetting
+        fields = [
+            "mpesa_enabled",
+            "mpesa_environment",
+            "mpesa_consumer_key",
+            "mpesa_consumer_secret",
+            "mpesa_business_shortcode",
+            "mpesa_transaction_type",
+            "mpesa_passkey",
+            "mpesa_callback_base_url",
+            "mpesa_callback_secret",
+            "mpesa_allowed_ips",
+            "mpesa_cooldown_seconds",
+            "mpesa_pending_timeout_minutes",
+        ]
+        widgets = {
+            "mpesa_allowed_ips": forms.Textarea(
+                attrs={
+                    "rows": 2,
+                    "placeholder": "Optional comma-separated Safaricom IPs, e.g. 196.201.214.200, 196.201.214.206",
+                }
+            ),
+        }
+
+    def clean_mpesa_callback_base_url(self):
+        url = (self.cleaned_data.get("mpesa_callback_base_url") or "").strip().rstrip("/")
+        env = self.cleaned_data.get("mpesa_environment")
+        if url and env == "production" and not url.lower().startswith("https://"):
+            raise ValidationError("Production Daraja callbacks strictly require an HTTPS base URL.")
+        return url
 
 
 class DocumentSettingsForm(_SecretPreservingModelForm):

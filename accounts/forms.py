@@ -428,6 +428,50 @@ class ForcePasswordChangeForm(SetPasswordForm):
         return cleaned
 
 
+class AdminResetLinkSetPasswordForm(forms.Form):
+    """Self-service password set form for users opening an admin-issued single-use reset link."""
+
+    new_password1 = forms.CharField(
+        label="New Password",
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "new-password",
+                "placeholder": "Create a strong new password",
+            }
+        ),
+    )
+    new_password2 = forms.CharField(
+        label="Confirm New Password",
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={
+                "class": "form-control",
+                "autocomplete": "new-password",
+                "placeholder": "Re-enter your new password",
+            }
+        ),
+    )
+
+    def __init__(self, *args, target_user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.target_user = target_user
+
+    def clean(self):
+        cleaned = super().clean()
+        p1 = cleaned.get("new_password1")
+        p2 = cleaned.get("new_password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("new_password2", "The two password fields do not match.")
+        elif p1:
+            try:
+                validate_dynamic_password_strength(p1, user=self.target_user)
+            except ValidationError as exc:
+                self.add_error("new_password1", exc)
+        return cleaned
+
+
 class ActiveAccountPasswordResetForm(PasswordResetForm):
     """
     Forgot-password form that strictly respects `AccountStatus.ACTIVE`.

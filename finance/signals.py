@@ -12,7 +12,7 @@ from django.db import OperationalError, ProgrammingError
 from django.db.models.signals import post_migrate, post_save
 from django.dispatch import receiver
 
-from contributions.models import LedgerEntryType, MemberLedgerEntry
+from contributions.models import LedgerEntryType, MemberLedgerEntry, PaymentMethod
 from finance.accounting import post_journal_entry, seed_chart_of_accounts
 from finance.accounting_models import GLAccountCode
 from finance.models import FinePayment
@@ -59,34 +59,49 @@ def post_member_ledger_entry_to_gl(sender, instance: MemberLedgerEntry, created:
     ref = instance.reference_code or (instance.receipt.receipt_number if instance.receipt_id else "")
     desc = f"{instance.member.member_number}: {instance.description}"
 
+    is_mpesa_inflow = False
+    if instance.receipt_id and getattr(instance.receipt, "payment_method", "") == PaymentMethod.MPESA:
+        is_mpesa_inflow = True
+    elif (instance.reference_code or "").upper().startswith("MPESA"):
+        is_mpesa_inflow = True
+    elif "M-PESA" in (instance.description or "").upper():
+        is_mpesa_inflow = True
+
+    inflow_dr = GLAccountCode.MPESA_CLEARING if is_mpesa_inflow else GLAccountCode.MAIN_BANK
+
     # Mapping of MemberLedgerEntry types -> (source_module, debit_code, credit_code)
     # Note: LOAN_REPAYMENT & FINE_PAYMENT are posted by their dedicated LoanRepayment / FinePayment
     # signals to capture exact Principal/Interest/Penalty splits without double-counting.
     mapping: dict[str, tuple[str, str, str]] = {
         LedgerEntryType.ENTRY_SHARE_DEPOSIT: (
             "contributions",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.MEMBER_SHARE_CAPITAL,
         ),
         LedgerEntryType.ENTRY_SHARE_INSTALLMENT: (
             "contributions",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.MEMBER_SHARE_CAPITAL,
         ),
         LedgerEntryType.MONTHLY_SHARE: (
             "contributions",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.MEMBER_SHARE_CAPITAL,
         ),
         LedgerEntryType.WELFARE: (
             "welfare",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.WELFARE_FUND,
         ),
         LedgerEntryType.DEFAULT_PENALTY_PAYMENT: (
             "contributions",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.PENALTY_AND_FINE_INCOME,
+        ),
+        LedgerEntryType.ADVANCE_CREDIT: (
+            "mpesa",
+            inflow_dr,
+            GLAccountCode.MEMBER_ADVANCES,
         ),
         LedgerEntryType.LOAN_DISBURSEMENT: (
             "loans",
@@ -105,12 +120,12 @@ def post_member_ledger_entry_to_gl(sender, instance: MemberLedgerEntry, created:
         ),
         LedgerEntryType.WELFARE_REFUND: (
             "welfare",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.WELFARE_ADVANCES_RECEIVABLE,
         ),
         LedgerEntryType.INVESTMENT_CONTRIBUTION: (
             "investments",
-            GLAccountCode.MAIN_BANK,
+            inflow_dr,
             GLAccountCode.INVESTMENT_PROJECT_CAPITAL,
         ),
         LedgerEntryType.DIVIDEND_PAYOUT: (
@@ -162,6 +177,8 @@ def post_loan_repayment_to_gl(sender, instance: LoanRepayment, created: bool, **
         debit_code = GLAccountCode.DISTRIBUTIONS_PAID
     elif instance.source == RepaymentSource.TOP_UP_OFFSET:
         debit_code = GLAccountCode.LOANS_RECEIVABLE
+    elif instance.payment_method == PaymentMethod.MPESA:
+        debit_code = GLAccountCode.MPESA_CLEARING
     else:
         debit_code = GLAccountCode.MAIN_BANK
 
@@ -234,6 +251,11 @@ def post_fine_payment_to_gl(sender, instance: FinePayment, created: bool, **kwar
     """Post Treasurer fine collection as DR Main Bank / CR Penalty & Fine Income."""
     if not created or instance.amount <= ZERO:
         return
+    debit_code = (
+        GLAccountCode.MPESA_CLEARING
+        if instance.payment_method == PaymentMethod.MPESA
+        else GLAccountCode.MAIN_BANK
+    )
     _safe_post(
         entry_date=instance.payment_date,
         description=(
@@ -241,7 +263,7 @@ def post_fine_payment_to_gl(sender, instance: FinePayment, created: bool, **kwar
             f"({instance.fine.get_fine_type_display()})"
         ),
         lines=[
-            (GLAccountCode.MAIN_BANK, instance.amount, ZERO, f"Fine paid by {instance.fine.member.full_name}"),
+            (debit_code, instance.amount, ZERO, f"Fine paid by {instance.fine.member.full_name}"),
             (GLAccountCode.PENALTY_AND_FINE_INCOME, ZERO, instance.amount, instance.fine.get_fine_type_display()),
         ],
         source_module="fines",

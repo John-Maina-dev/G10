@@ -96,6 +96,14 @@ DEFAULT_CHART_OF_ACCOUNTS: tuple[GLAccountSeed, ...] = (
         description="Official G-10 group main bank account at I&M Bank, Kitale (3-of-4 signatories).",
     ),
     GLAccountSeed(
+        GLAccountCode.MPESA_CLEARING,
+        "M-Pesa Clearing Account (Paybill / Till)",
+        AccountType.ASSET,
+        NormalBalance.DEBIT,
+        is_bank_account=True,
+        description="Clearing account holding incoming M-Pesa STK Push & C2B payments prior to banking into I&M Bank Kitale.",
+    ),
+    GLAccountSeed(
         GLAccountCode.PROJECT_BANK,
         "Investment Project Bank Account",
         AccountType.ASSET,
@@ -138,6 +146,13 @@ DEFAULT_CHART_OF_ACCOUNTS: tuple[GLAccountSeed, ...] = (
         AccountType.LIABILITY,
         NormalBalance.CREDIT,
         description="Approved member refunds or dividends awaiting settlement.",
+    ),
+    GLAccountSeed(
+        GLAccountCode.MEMBER_ADVANCES,
+        "Member Advance Payments (Unapplied Credit)",
+        AccountType.LIABILITY,
+        NormalBalance.CREDIT,
+        description="Overpayments and advance member credits awaiting future obligation allocation.",
     ),
     # Equity & Member Funds (3000s)
     GLAccountSeed(

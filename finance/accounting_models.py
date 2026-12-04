@@ -46,6 +46,7 @@ class GLAccountCode:
 
     # Assets (1000s)
     MAIN_BANK = "1010"
+    MPESA_CLEARING = "1015"
     PROJECT_BANK = "1020"
     PETTY_CASH = "1030"
     LOANS_RECEIVABLE = "1100"
@@ -54,6 +55,7 @@ class GLAccountCode:
     # Liabilities (2000s)
     ACCOUNTS_PAYABLE = "2010"
     REFUNDS_PAYABLE = "2020"
+    MEMBER_ADVANCES = "2030"
 
     # Equity & Member Funds (3000s)
     MEMBER_SHARE_CAPITAL = "3010"

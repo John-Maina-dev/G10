@@ -27,6 +27,13 @@ class MemberAdmin(admin.ModelAdmin):
     def masked_id_display(self, obj):
         return obj.masked_id_number
 
+    def has_delete_permission(self, request, obj=None):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and (request.user.is_superuser or getattr(request.user, "role", None) == UserRole.SYSTEM_ADMIN)
+        )
+
 
 @admin.register(NextOfKin)
 class NextOfKinAdmin(admin.ModelAdmin):

@@ -62,6 +62,11 @@
                 <i class="bi bi-pencil me-1"></i>Edit Member
             </a>
             {% endif %}
+            {% if can_delete_members %}
+            <a href="#memberDangerZone" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-trash me-1"></i>{% if member.status == 'ARCHIVED' %}Restore{% else %}Delete / Archive{% endif %}
+            </a>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -247,5 +252,133 @@
     </div>
     {% endif %}
 </div>
+
+{% if can_delete_members %}
+<!-- Super Admin / System Admin Member Deletion & Archiving Control -->
+<div class="card g10-card border-danger border-opacity-50 mt-4" id="memberDangerZone">
+    <div class="card-header py-3 bg-danger bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h6 fw-bold mb-0 text-danger">
+            <i class="bi bi-person-x-fill me-2"></i>Delete or Archive Member Record
+        </h3>
+        <span class="badge text-bg-danger">Super Admin / System Admin Only</span>
+    </div>
+    <div class="card-body small">
+        {% if member.status == 'ARCHIVED' %}
+        <div class="alert alert-dark py-2 mb-3">
+            This member record is currently <strong>Archived</strong>. It is hidden from the active member
+            directory and excluded from active constitutional counts while all financial and governance records remain preserved.
+        </div>
+        <form method="post" action="{% url 'members:restore' member.pk %}" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-12 col-md-6">
+                <label for="id_restore_member_reason" class="form-label fw-semibold mb-1">Restoration Note (optional)</label>
+                <input type="text" id="id_restore_member_reason" name="reason" class="form-control form-control-sm" placeholder="e.g., Reinstated following AGM review">
+            </div>
+            {% if member.user and member.user.account_status == 'ARCHIVED' %}
+            <div class="col-12 col-md-4">
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" name="restore_linked_user" value="1" id="id_restore_linked_user" checked>
+                    <label class="form-check-label" for="id_restore_linked_user">
+                        Also restore linked login account ({{ member.user.email }})
+                    </label>
+                </div>
+            </div>
+            {% endif %}
+            <div class="col-12 col-md-auto">
+                <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Restore Member to Active
+                </button>
+            </div>
+        </form>
+        {% elif member_history and not member_history.can_hard_delete %}
+        <div class="alert alert-warning py-2 mb-3">
+            <strong>Permanent deletion blocked:</strong> This member has protected financial or constitutional records
+            (<em>{{ member_history.summary }}</em>). To safeguard ledger balances and audit compliance, permanent
+            hard-deletion is not allowed. You may <strong>Archive</strong> this member instead (hides from active directory,
+            preserves 100% of records, restorable anytime).
+        </div>
+        <form method="post" action="{% url 'members:archive' member.pk %}" class="row g-3">
+            {% csrf_token %}
+            <div class="col-12 col-md-6">
+                <label for="id_archive_member_reason" class="form-label fw-semibold mb-1">Reason for Archiving (required)</label>
+                <input type="text" id="id_archive_member_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Exited member — preserving historical financial ledger">
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="id_archive_member_pwd" class="form-label fw-semibold mb-1">Re-enter Super Admin Password (required)</label>
+                <input type="password" id="id_archive_member_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
+            </div>
+            {% if member.user and member.user_id != user.pk %}
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="archive_linked_user" value="1" id="id_archive_linked_user" checked>
+                    <label class="form-check-label" for="id_archive_linked_user">
+                        Also archive linked login account (<code>{{ member.user.email }}</code>) to disable login immediately
+                    </label>
+                </div>
+            </div>
+            {% endif %}
+            <div class="col-12">
+                <button type="submit" class="btn btn-dark btn-sm">
+                    <i class="bi bi-archive me-1"></i>Archive Member (Preserve Financial &amp; Statutory History)
+                </button>
+            </div>
+        </form>
+        {% else %}
+        <div class="alert alert-info py-2 mb-3">
+            No financial transactions or protected statutory records were found for this member.
+            You may <strong>permanently delete</strong> this member record (or archive it if you prefer to keep a historical stub).
+        </div>
+        <div class="row g-4">
+            <div class="col-12 col-lg-7">
+                <form method="post" action="{% url 'members:delete' member.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-12">
+                        <label for="id_delete_member_reason" class="form-label fw-semibold mb-1">Reason for Permanent Deletion (required)</label>
+                        <input type="text" id="id_delete_member_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Duplicate member profile created in error">
+                    </div>
+                    <div class="col-12">
+                        <label for="id_delete_member_pwd" class="form-label fw-semibold mb-1">Re-enter Super Admin Password (required)</label>
+                        <input type="password" id="id_delete_member_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                    {% if member.user and member.user_id != user.pk %}
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="also_delete_user" value="1" id="id_also_delete_user">
+                            <label class="form-check-label" for="id_also_delete_user">
+                                Also permanently delete linked login account (<code>{{ member.user.email }}</code>) if it has no officer history
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <div class="col-12 pt-1">
+                        <button type="submit" class="btn btn-danger btn-sm fw-semibold" data-g10-confirm="Permanently delete member {{ member.member_number }} ({{ member.full_name }})? This action cannot be undone.">
+                            <i class="bi bi-trash-fill me-1"></i>Delete Member Permanently
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <div class="col-12 col-lg-5 border-start-lg">
+                <form method="post" action="{% url 'members:archive' member.pk %}" class="row g-2">
+                    {% csrf_token %}
+                    <div class="col-12">
+                        <label for="id_alt_archive_reason" class="form-label fw-semibold mb-1">Or Archive Instead — Reason (required)</label>
+                        <input type="text" id="id_alt_archive_reason" name="reason" class="form-control form-control-sm" required minlength="5" placeholder="e.g., Keeping inactive record archived">
+                    </div>
+                    <div class="col-12">
+                        <label for="id_alt_archive_pwd" class="form-label fw-semibold mb-1">Super Admin Password (required)</label>
+                        <input type="password" id="id_alt_archive_pwd" name="admin_password" class="form-control form-control-sm" required autocomplete="current-password">
+                    </div>
+                    <div class="col-12 pt-1">
+                        <button type="submit" class="btn btn-outline-dark btn-sm">
+                            <i class="bi bi-archive me-1"></i>Archive Member
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 

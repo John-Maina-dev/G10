@@ -40,6 +40,7 @@ class MemberStatus(models.TextChoices):
     RESIGNED = "RESIGNED", "Resigned"
     EXPELLED = "EXPELLED", "Expelled"
     DECEASED = "DECEASED", "Deceased"
+    ARCHIVED = "ARCHIVED", "Archived"
 
 
 class RelationshipChoices(models.TextChoices):
@@ -328,6 +329,7 @@ class Member(models.Model):
             MemberStatus.RESIGNED: "secondary",
             MemberStatus.EXPELLED: "danger",
             MemberStatus.DECEASED: "dark",
+            MemberStatus.ARCHIVED: "dark",
         }.get(self.status, "secondary")
 
     def __str__(self) -> str:

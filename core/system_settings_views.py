@@ -37,6 +37,7 @@ from core.system_settings_forms import (
     LoanSettingsForm,
     MaintenanceSettingsForm,
     MeetingSettingsForm,
+    MpesaSettingsForm,
     NotificationSettingsForm,
     NotificationTemplateForm,
     SecuritySettingsForm,
@@ -63,6 +64,7 @@ TAB_FORM_MAP = {
     "general": GeneralSettingsForm,
     "branding": BrandingSettingsForm,
     "financial": FinancialSettingsForm,
+    "mpesa": MpesaSettingsForm,
     "loans": LoanSettingsForm,
     "meetings": MeetingSettingsForm,
     "notifications": NotificationSettingsForm,
@@ -75,6 +77,7 @@ ALL_TABS = (
     ("general", "General / Org", "bi-building"),
     ("branding", "Branding", "bi-palette"),
     ("financial", "Financial", "bi-bank"),
+    ("mpesa", "M-Pesa (Daraja)", "bi-phone"),
     ("constitution", "Constitution Rules", "bi-book"),
     ("loans", "Loans", "bi-cash-coin"),
     ("meetings", "Meetings", "bi-calendar-event"),
@@ -186,6 +189,12 @@ class SystemSettingsHubView(RolePermissionRequiredMixin, TemplateView):
         context["sys_obj"] = instance
         context["forms_by_tab"] = forms_by_tab
         context["has_reset"] = active_tab in TAB_FORM_MAP
+
+        # Tab 4: M-Pesa (Daraja) Callback URLs preview
+        if active_tab == "mpesa":
+            from mpesa.services import build_callback_urls
+
+            context["mpesa_callback_urls"] = build_callback_urls(self.request)
 
         # Tab 4: Constitution Rules & Amendment History
         if active_tab == "constitution":
@@ -465,6 +474,47 @@ class SystemImportMembersView(RolePermissionRequiredMixin, View):
             except CommandError as exc:
                 messages.error(request, f"Import failed: {exc}")
         return redirect(f"{reverse('system_settings:hub')}?tab=maintenance")
+
+
+class SystemSettingsTestMpesaView(RolePermissionRequiredMixin, View):
+    """Test Safaricom Daraja OAuth connection using live encrypted System Settings."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request):
+        from mpesa.daraja import DarajaAPIError, test_daraja_connection
+
+        try:
+            res = test_daraja_connection()
+            messages.success(request, res["message"])
+        except DarajaAPIError as exc:
+            messages.error(request, f"Daraja connection test failed: {exc}")
+        return redirect(f"{reverse('system_settings:hub')}?tab=mpesa")
+
+
+class SystemSettingsRegisterC2BView(RolePermissionRequiredMixin, View):
+    """Register C2B Validation & Confirmation URLs with Safaricom Daraja."""
+
+    required_permission = PermissionCode.MANAGE_USERS_AND_ROLES
+
+    def post(self, request):
+        from mpesa.daraja import DarajaAPIError, register_c2b_urls
+        from mpesa.services import build_callback_urls
+
+        urls = build_callback_urls(request)
+        if not urls["c2b_validation"] or not urls["c2b_confirmation"]:
+            messages.error(request, "Configure the public HTTPS Callback Base URL first.")
+            return redirect(f"{reverse('system_settings:hub')}?tab=mpesa")
+        try:
+            res = register_c2b_urls(
+                validation_url=urls["c2b_validation"],
+                confirmation_url=urls["c2b_confirmation"],
+            )
+            desc = res.get("ResponseDescription") or "C2B URLs registered successfully."
+            messages.success(request, f"Daraja C2B Registration: {desc}")
+        except DarajaAPIError as exc:
+            messages.error(request, f"Daraja C2B URL registration failed: {exc}")
+        return redirect(f"{reverse('system_settings:hub')}?tab=mpesa")
 
 
 class SystemClearCacheView(RolePermissionRequiredMixin, View):

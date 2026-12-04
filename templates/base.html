@@ -120,6 +120,13 @@
                     <span>Contributions</span>
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'mpesa_pay' %}active{% endif %}"
+                   href="{% url 'mpesa:pay' %}" title="Pay with M-Pesa">
+                    <i class="bi bi-phone-fill"></i>
+                    <span>Pay with M-Pesa</span>
+                </a>
+            </li>
         </ul>
 
         <div class="g10-nav-section">Loans, Welfare &amp; Investments</div>
@@ -186,6 +193,15 @@
                    title="Finance, Banking & General Ledger">
                     <i class="bi bi-bank"></i>
                     <span>Finance &amp; Banking</span>
+                </a>
+            </li>
+            {% endif %}
+            {% if can_record_money or can_manage_users %}
+            <li class="nav-item">
+                <a class="nav-link {% if active_nav == 'mpesa_admin' %}active{% endif %}"
+                   href="{% url 'mpesa:admin_list' %}" title="M-Pesa Transactions & Reconciliation">
+                    <i class="bi bi-phone-vibrate"></i>
+                    <span>M-Pesa Ledger</span>
                 </a>
             </li>
             {% endif %}

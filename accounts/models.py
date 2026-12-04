@@ -31,6 +31,7 @@ class AccountStatus(models.TextChoices):
     REJECTED = "REJECTED", "Rejected"
     SUSPENDED = "SUSPENDED", "Suspended"
     DEACTIVATED = "DEACTIVATED", "Deactivated"
+    ARCHIVED = "ARCHIVED", "Archived"
 
 
 class AccountApprovalAction(models.TextChoices):
@@ -43,9 +44,25 @@ class AccountApprovalAction(models.TextChoices):
     SUSPENDED = "SUSPENDED", "Suspended"
     REACTIVATED = "REACTIVATED", "Reactivated"
     DEACTIVATED = "DEACTIVATED", "Deactivated"
+    ARCHIVED = "ARCHIVED", "Archived (Financial History Preserved)"
+    RESTORED = "RESTORED", "Restored from Archive"
     ROLE_ASSIGNED = "ROLE_ASSIGNED", "Role / Member Linked"
     PASSWORD_RESET = "PASSWORD_RESET", "Admin Password Reset"
     FORCE_PASSWORD_CHANGE = "FORCE_PASSWORD_CHANGE", "Forced Password Change"
+    RESET_LINK_SENT = "RESET_LINK_SENT", "Password Reset Link Sent"
+    RESET_LINK_OPENED = "RESET_LINK_OPENED", "Password Reset Link Opened"
+    RESET_LINK_USED = "RESET_LINK_USED", "Password Reset Link Used"
+    RESET_LINK_INVALIDATED = "RESET_LINK_INVALIDATED", "Password Reset Links Invalidated"
+
+
+class ResetLinkStatus(models.TextChoices):
+    """Lifecycle state of an admin-issued single-use password reset link."""
+
+    SENT = "SENT", "Sent"
+    OPENED = "OPENED", "Opened"
+    USED = "USED", "Used"
+    EXPIRED = "EXPIRED", "Expired"
+    INVALIDATED = "INVALIDATED", "Invalidated"
 
 
 ACCOUNT_STATUS_MESSAGES: dict[str, str] = {
@@ -53,6 +70,7 @@ ACCOUNT_STATUS_MESSAGES: dict[str, str] = {
     AccountStatus.REJECTED: "Your account was rejected",
     AccountStatus.SUSPENDED: "Your account is suspended. Contact the admin.",
     AccountStatus.DEACTIVATED: "Your account has been deactivated. Contact the admin.",
+    AccountStatus.ARCHIVED: "Your account has been archived. Contact the admin.",
 }
 
 
@@ -277,6 +295,7 @@ class User(AbstractBaseUser, PermissionsMixin):
             AccountStatus.REJECTED: "danger",
             AccountStatus.SUSPENDED: "danger",
             AccountStatus.DEACTIVATED: "secondary",
+            AccountStatus.ARCHIVED: "dark",
         }.get(self.account_status, "secondary")
 
     def get_login_blocked_message(self) -> str:
@@ -368,3 +387,81 @@ class AccountApprovalLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.email} | {self.get_action_display()} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+class AdminPasswordResetLink(models.Model):
+    """
+    Secure, single-use, time-limited password reset link issued by a System Admin.
+
+    Only the SHA-256 hash of the cryptographically random token is stored in the database;
+    the raw token is shown once to the System Admin for copy/WhatsApp sharing and sent
+    via email (and SMS if configured). The admin never sees or sets the user's password.
+    """
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="admin_reset_links",
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="issued_reset_links",
+    )
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    status = models.CharField(
+        max_length=20,
+        choices=ResetLinkStatus.choices,
+        default=ResetLinkStatus.SENT,
+        db_index=True,
+    )
+    expires_at = models.DateTimeField(db_index=True)
+    sent_via_email = models.BooleanField(default=False)
+    sent_via_sms = models.BooleanField(default=False)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    created_ip = models.GenericIPAddressField(null=True, blank=True)
+    used_ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["user", "status", "-created_at"]),
+        ]
+        verbose_name = "Admin Password Reset Link"
+        verbose_name_plural = "Admin Password Reset Links"
+
+    @property
+    def effective_status(self) -> str:
+        if self.status in {ResetLinkStatus.SENT, ResetLinkStatus.OPENED} and timezone.now() > self.expires_at:
+            return ResetLinkStatus.EXPIRED
+        return self.status
+
+    @property
+    def effective_status_display(self) -> str:
+        return dict(ResetLinkStatus.choices).get(self.effective_status, self.effective_status)
+
+    @property
+    def status_badge_class(self) -> str:
+        return {
+            ResetLinkStatus.SENT: "primary",
+            ResetLinkStatus.OPENED: "info text-dark",
+            ResetLinkStatus.USED: "success",
+            ResetLinkStatus.EXPIRED: "secondary",
+            ResetLinkStatus.INVALIDATED: "warning text-dark",
+        }.get(self.effective_status, "secondary")
+
+    @property
+    def is_usable(self) -> bool:
+        return (
+            self.status in {ResetLinkStatus.SENT, ResetLinkStatus.OPENED}
+            and timezone.now() <= self.expires_at
+            and self.user.account_status == AccountStatus.ACTIVE
+        )
+
+    def __str__(self) -> str:
+        return f"ResetLink({self.user.email}, {self.effective_status}, exp={self.expires_at:%Y-%m-%d %H:%M})"

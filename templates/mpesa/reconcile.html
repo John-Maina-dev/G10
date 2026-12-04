@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}M-Pesa to I&amp;M Bank Reconciliation | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Reconcile M-Pesa Clearing to I&amp;M Bank Kitale{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">M-Pesa Clearing (GL 1015) &rarr; Main I&amp;M Bank Kitale (GL 1010)</h2>
+        <p class="text-muted small mb-0">Per the G-10 Constitution, all group collections are banked into the Main I&amp;M Bank Kitale account. Select settled M-Pesa payments below to sweep them into GL 1010.</p>
+    </div>
+    <a href="{% url 'mpesa:admin_list' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to M-Pesa Register</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">M-Pesa Clearing Account Balance (GL 1015)</div>
+                <div class="h4 fw-bold g10-money mb-0">{{ CURRENCY_SYMBOL }} {{ clearing_summary.clearing_gl_balance|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">Unreconciled Confirmed M-Pesa Total</div>
+                <div class="h4 fw-bold g10-money text-warning mb-0">{{ CURRENCY_SYMBOL }} {{ clearing_summary.unreconciled_total|floatformat:2|intcomma }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card g10-card h-100">
+            <div class="card-body">
+                <div class="small text-muted">Transactions Awaiting Sweep</div>
+                <div class="h4 fw-bold mb-0">{{ clearing_summary.unreconciled_count }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+    <div class="card g10-card mb-4">
+        <div class="card-header py-3">
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Sweep Details (DR 1010 I&amp;M Bank / CR 1015 M-Pesa Clearing)</h3>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">{{ form.bank_transfer_reference.label }}</label>
+                    {{ form.bank_transfer_reference }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Bank Deposit Date</label>
+                    {{ form.reconciliation_date }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Notes (optional)</label>
+                    {{ form.notes }}
+                </div>
+                <div class="col-md-2 d-grid">
+                    <button type="submit" class="btn btn-g10 btn-sm fw-semibold" {% if not unreconciled %}disabled{% endif %}>
+                        <i class="bi bi-check2-all me-1"></i>Reconcile Selected
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card g10-card mb-4">
+        <div class="card-header py-3">
+            <h3 class="h6 fw-bold mb-0">Unreconciled Confirmed M-Pesa Payments</h3>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th style="width: 34px;"><input type="checkbox" class="form-check-input" id="selectAllReconcile" checked></th>
+                        <th>Date</th>
+                        <th>M-Pesa Receipt</th>
+                        <th>Member</th>
+                        <th>Purpose</th>
+                        <th class="text-end">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in unreconciled %}
+                    <tr>
+                        <td><input type="checkbox" class="form-check-input rec-cb" name="tx_ids" value="{{ tx.pk }}" checked></td>
+                        <td class="text-nowrap">{{ tx.created_at|date:"d M Y H:i" }}</td>
+                        <td><code>{{ tx.mpesa_receipt_number }}</code></td>
+                        <td>{% if tx.member %}{{ tx.member.member_number }} — {{ tx.member.full_name }}{% else %}{{ tx.payer_name|default:tx.phone_number }}{% endif %}</td>
+                        <td>{{ tx.get_purpose_display }}</td>
+                        <td class="text-end fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center text-muted py-4">All confirmed M-Pesa transactions have been reconciled to I&amp;M Bank!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+{% if recently_reconciled %}
+<div class="card g10-card">
+    <div class="card-header py-3">
+        <h3 class="h6 fw-bold mb-0">Recently Reconciled &amp; Swept Transactions</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+            <thead>
+                <tr><th>Reconciled On</th><th>M-Pesa Receipt</th><th>Member</th><th class="text-end">Amount</th><th>I&amp;M Bank Ref</th><th>GL Journal</th></tr>
+            </thead>
+            <tbody>
+                {% for tx in recently_reconciled %}
+                <tr>
+                    <td class="text-nowrap">{{ tx.reconciled_at|date:"d M Y H:i" }}</td>
+                    <td><code>{{ tx.mpesa_receipt_number }}</code></td>
+                    <td>{% if tx.member %}{{ tx.member.full_name }}{% else %}—{% endif %}</td>
+                    <td class="text-end g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</td>
+                    <td><code>{{ tx.bank_transfer_reference }}</code></td>
+                    <td>{% if tx.reconciliation_journal %}<code>{{ tx.reconciliation_journal.entry_number }}</code>{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const all = document.getElementById("selectAllReconcile");
+    if (all) {
+        all.addEventListener("change", () => {
+            document.querySelectorAll(".rec-cb").forEach((c) => { c.checked = all.checked; });
+        });
+    }
+})();
+</script>
+{% endblock %}
+

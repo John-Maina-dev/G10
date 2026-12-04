@@ -9,6 +9,7 @@ Uploaded branding images receive safe UUID filenames and are validated & resized
 from datetime import date, time
 from io import BytesIO
 from pathlib import Path
+import secrets
 import uuid
 
 from django.conf import settings
@@ -31,6 +32,9 @@ SENSITIVE_SETTING_FIELDS: frozenset[str] = frozenset(
         "sms_api_key",
         "main_bank_account_number",
         "project_bank_account_number",
+        "mpesa_consumer_secret",
+        "mpesa_passkey",
+        "mpesa_callback_secret",
     }
 )
 
@@ -95,6 +99,16 @@ class SMSProviderChoice(models.TextChoices):
 class Loan50PctModeChoice(models.TextChoices):
     SHARES_PLUS_50_PCT = "SHARES_PLUS_50_PCT", "Shares + 50% (150% of 3-Month Backdated Shares)"
     PCT_OF_SHARES = "PCT_OF_SHARES", "50% of 3-Month Backdated Shares"
+
+
+class MpesaEnvironmentChoice(models.TextChoices):
+    SANDBOX = "sandbox", "Sandbox (Testing — Safaricom Daraja)"
+    PRODUCTION = "production", "Production (Live Safaricom M-Pesa)"
+
+
+class MpesaTransactionTypeChoice(models.TextChoices):
+    PAYBILL = "CustomerPayBillOnline", "Paybill (CustomerPayBillOnline)"
+    BUY_GOODS = "CustomerBuyGoodsOnline", "Till / Buy Goods (CustomerBuyGoodsOnline)"
 
 
 class SystemSetting(models.Model):
@@ -319,6 +333,65 @@ class SystemSetting(models.Model):
         help_text="Optional comma-separated email domains allowed to self-register (leave blank for any).",
     )
     ip_logging_enabled = models.BooleanField(default=True)
+    allow_audit_log_deletion = models.BooleanField(
+        default=True,
+        help_text="Allow System Admin to hard-delete audit log entries (requires password re-entry & reason, logged permanently in Deletion History).",
+    )
+    password_reset_link_expiry_hours = models.PositiveSmallIntegerField(
+        default=24,
+        validators=[MinValueValidator(1), MaxValueValidator(168)],
+        help_text="Expiry window in hours for System Admin-sent single-use password reset links (default 24 hours).",
+    )
+
+    # --- Tab 13: M-Pesa (Safaricom Daraja STK Push & C2B) ---
+    mpesa_enabled = models.BooleanField(
+        default=True,
+        help_text="Enable Member 'Pay with M-Pesa' STK Push and automated C2B Paybill recording.",
+    )
+    mpesa_environment = models.CharField(
+        max_length=15,
+        choices=MpesaEnvironmentChoice.choices,
+        default=MpesaEnvironmentChoice.SANDBOX,
+    )
+    mpesa_consumer_key = models.CharField(max_length=255, blank=True, default="")
+    mpesa_consumer_secret = EncryptedTextField(blank=True, default="")
+    mpesa_business_shortcode = models.CharField(
+        max_length=20,
+        blank=True,
+        default="174379",
+        help_text="Safaricom Paybill or Till Shortcode (Sandbox default: 174379).",
+    )
+    mpesa_transaction_type = models.CharField(
+        max_length=30,
+        choices=MpesaTransactionTypeChoice.choices,
+        default=MpesaTransactionTypeChoice.PAYBILL,
+    )
+    mpesa_passkey = EncryptedTextField(blank=True, default="")
+    mpesa_callback_base_url = models.URLField(
+        blank=True,
+        default="",
+        help_text="Public HTTPS base URL of this portal (e.g. https://g10.example.co.ke) used for Daraja callbacks.",
+    )
+    mpesa_callback_secret = EncryptedTextField(
+        blank=True,
+        default="",
+        help_text="Secret URL token authenticating Daraja STK & C2B callbacks (auto-generated if left blank).",
+    )
+    mpesa_allowed_ips = models.TextField(
+        blank=True,
+        default="",
+        help_text="Optional comma-separated Safaricom callback IP allow-list (leave blank to allow any IP with valid secret token).",
+    )
+    mpesa_cooldown_seconds = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(10), MaxValueValidator(600)],
+        help_text="Minimum cooldown between M-Pesa STK Push requests per member.",
+    )
+    mpesa_pending_timeout_minutes = models.PositiveSmallIntegerField(
+        default=15,
+        validators=[MinValueValidator(2), MaxValueValidator(120)],
+        help_text="Minutes before an unanswered PENDING STK Push is marked TIMEOUT by the fallback check.",
+    )
 
     # --- Tab 9: Documents & Printing ---
     receipt_prefix = models.CharField(max_length=20, default="G10-RCT")
@@ -417,6 +490,8 @@ class SystemSetting(models.Model):
         # Enforce strict singleton (pk=1) and always-on admin approval invariant
         self.pk = 1
         self.require_admin_approval = True
+        if not self.mpesa_callback_secret:
+            self.mpesa_callback_secret = secrets.token_urlsafe(24)
         for field_name, (mw, mh, fmt) in self.IMAGE_RESIZE_SPECS.items():
             self._resize_uploaded_image(field_name, mw, mh, fmt)
         super().save(*args, **kwargs)
@@ -467,6 +542,26 @@ class SystemSetting(models.Model):
     @property
     def masked_sms_api_key(self) -> str:
         return mask_identifier(self.sms_api_key, visible_tail=4) if self.sms_api_key else "Not configured"
+
+    @property
+    def masked_mpesa_consumer_secret(self) -> str:
+        return "••••••••" if self.mpesa_consumer_secret else "Not configured"
+
+    @property
+    def masked_mpesa_passkey(self) -> str:
+        return "••••••••" if self.mpesa_passkey else "Not configured"
+
+    @property
+    def masked_mpesa_callback_secret(self) -> str:
+        return (
+            mask_identifier(self.mpesa_callback_secret, visible_tail=6)
+            if self.mpesa_callback_secret
+            else "Auto-generated on save"
+        )
+
+    @property
+    def is_mpesa_sandbox(self) -> bool:
+        return self.mpesa_environment != MpesaEnvironmentChoice.PRODUCTION
 
     def __str__(self) -> str:
         return f"System Settings ({self.group_name})"

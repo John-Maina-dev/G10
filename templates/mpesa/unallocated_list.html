@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Unallocated M-Pesa Payments | {{ GROUP_NAME }}{% endblock %}
+{% block page_heading %}Unallocated Direct Paybill (C2B) Payments{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="h5 fw-bold mb-1">Unallocated C2B Payments Queue</h2>
+        <p class="text-muted small mb-0">Direct Paybill payments whose Account Number did not match a Member Number appear here. Assign each to a member and purpose to record it automatically.</p>
+    </div>
+    <a href="{% url 'mpesa:admin_list' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to M-Pesa Register</a>
+</div>
+
+<div class="card g10-card">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>Received</th>
+                    <th>M-Pesa Receipt</th>
+                    <th>Payer &amp; Phone</th>
+                    <th>Account Ref Entered</th>
+                    <th class="text-end">Amount</th>
+                    <th>Assign Member &amp; Purpose</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in unallocated_txs %}
+                <tr>
+                    <td class="text-nowrap">{{ tx.created_at|date:"d M Y H:i" }}</td>
+                    <td><code>{{ tx.mpesa_receipt_number }}</code></td>
+                    <td>
+                        <div class="fw-semibold">{{ tx.payer_name|default:"Unknown Payer" }}</div>
+                        <div class="text-muted">{{ tx.phone_number }}</div>
+                    </td>
+                    <td><code>{{ tx.account_reference|default:"(blank)" }}</code></td>
+                    <td class="text-end fw-bold g10-money">{{ CURRENCY_SYMBOL }} {{ tx.effective_amount|floatformat:2|intcomma }}</td>
+                    <td>
+                        <form method="post" action="{% url 'mpesa:allocate_c2b' tx.pk %}" class="row g-2 align-items-center">
+                            {% csrf_token %}
+                            <div class="col-12 col-md-5">{{ alloc_form.member }}</div>
+                            <div class="col-12 col-md-4">{{ alloc_form.purpose }}</div>
+                            <div class="col-12 col-md-3 d-grid">
+                                <button type="submit" class="btn btn-g10 btn-sm">Allocate &amp; Record</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4"><i class="bi bi-check-circle text-success me-1"></i>No unallocated C2B payments waiting!</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
